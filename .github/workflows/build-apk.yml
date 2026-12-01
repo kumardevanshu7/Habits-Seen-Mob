@@ -47,7 +47,7 @@ jobs:
           echo "Bundle SHA-256: $BUNDLE_SHA256"
 
       - name: Setup Java 21
-        uses: setup-java@v4
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -67,13 +67,18 @@ jobs:
           ls -la "$ANDROID_HOME/platforms"
 
       - name: Configure Optional Consistent Keystore
+        env:
+          KS_B64: ${{ secrets.HABITSEEN_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.HABITSEEN_KEYSTORE_PASS }}
+          KS_ALIAS: ${{ secrets.HABITSEEN_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.HABITSEEN_KEY_PASS }}
         run: |
-          if [ -n "${{ secrets.HABITSEEN_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.HABITSEEN_KEYSTORE_BASE64 }}" | base64 --decode > /tmp/habitseen-signing.keystore
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 --decode > /tmp/habitseen-signing.keystore
             echo "HABITSEEN_KEYSTORE_FILE=/tmp/habitseen-signing.keystore" >> $GITHUB_ENV
-            echo "HABITSEEN_KEYSTORE_PASS=${{ secrets.HABITSEEN_KEYSTORE_PASS }}" >> $GITHUB_ENV
-            echo "HABITSEEN_KEY_ALIAS=${{ secrets.HABITSEEN_KEY_ALIAS }}" >> $GITHUB_ENV
-            echo "HABITSEEN_KEY_PASS=${{ secrets.HABITSEEN_KEY_PASS }}" >> $GITHUB_ENV
+            echo "HABITSEEN_KEYSTORE_PASS=$KS_PASS" >> $GITHUB_ENV
+            echo "HABITSEEN_KEY_ALIAS=$KS_ALIAS" >> $GITHUB_ENV
+            echo "HABITSEEN_KEY_PASS=$KS_KEY_PASS" >> $GITHUB_ENV
             echo "Configured consistent signing keystore from GitHub Secrets."
           else
             echo "No HABITSEEN_KEYSTORE_BASE64 secret configured; using default debug keystore."
