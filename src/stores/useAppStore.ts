@@ -127,8 +127,20 @@ interface AppState {
       notes?: string;
       forceStatus?: HabitLogStatus;
       allowUnlock?: boolean;
+      lockDay?: boolean;
     }
   ) => Promise<void>;
+  backfillPastHabitEntries: (
+    habitId: string,
+    entries: Array<{
+      dateKey: string;
+      valueYesNo?: boolean;
+      valueNumeric?: number;
+      valueTimerSeconds?: number;
+      valueChecklistCompletedItemIds?: string[];
+      valuePairCompletedSlotIds?: string[];
+    }>
+  ) => Promise<number>;
   skipHabit: (habitId: string, dateKey: string, notes?: string) => Promise<void>;
   logMissedHabit: (
     habitId: string,
@@ -197,6 +209,41 @@ export const DEFAULT_CATEGORY: Category = {
   isDefault: true,
   createdAt: new Date().toISOString(),
 };
+
+/**
+ * Recompute schedule-aware streaks and period completion stats for a habit.
+ */
+function buildHabitWithRecomputedStats(
+  habit: Habit,
+  updatedLogs: Record<string, HabitLog>,
+  extraFields?: Partial<Habit>
+): Habit {
+  const { currentStreak, bestStreak, unlockedChallenges } = computeHabitStreaks(
+    habit,
+    updatedLogs
+  );
+
+  const allCompletedLogs = Object.values(updatedLogs).filter(
+    (l) => l.habitId === habit.id && l.status === 'COMPLETED'
+  );
+
+  return {
+    ...habit,
+    ...extraFields,
+    stats: {
+      ...habit.stats,
+      currentStreak,
+      bestStreak,
+      unlockedChallenges,
+      timesCompletedAllTime: allCompletedLogs.length,
+      timesCompletedThisYear: allCompletedLogs.filter((l) => isDateInThisYear(l.date)).length,
+      timesCompletedThisMonth: allCompletedLogs.filter((l) => isDateInThisMonth(l.date)).length,
+      timesCompletedThisWeek: allCompletedLogs.filter((l) => isDateInThisWeek(l.date)).length,
+      totalTrackedDays: Object.values(updatedLogs).filter((l) => l.habitId === habit.id).length,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 /**
  * Pure transition calculator for Daily 100% Perfect Day Bonus (+100 XP & +1 Heart)
@@ -718,9 +765,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return;
     }
 
-    // 2. Strict Past Gate: Standard habits lock at midnight. Only JUST_TRACKING allows retroactive logging.
+    // 2. Strict Past Gate: Standard habits lock at midnight. Only JUST_TRACKING or 1-time backfill allows retroactive logging.
     if (isPastDate && !isJustTracking) {
       console.warn('Past dates are locked permanently at midnight for standard habits:', dateKey);
+      return;
+    }
+
+    // 2b. Manual Lock Gate: Once user hits Complete & Lock for this day, prevent edits without allowUnlock
+    if (existingLog.isManualLocked && !data.allowUnlock) {
       return;
     }
 
@@ -773,6 +825,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
     const oldXp = existingLog.xpEarned || 0;
     const xpDelta = newXp - oldXp;
+    const shouldLock = Boolean(data.lockDay || existingLog.isManualLocked);
 
     const newLog: HabitLog = {
       date: dateKey,
@@ -785,60 +838,19 @@ export const useAppStore = create<AppState>()((set, get) => ({
         data.valueChecklistCompletedItemIds ?? existingLog.valueChecklistCompletedItemIds,
       valuePairCompletedSlotIds:
         data.valuePairCompletedSlotIds ?? existingLog.valuePairCompletedSlotIds,
+      ...(shouldLock ? { isManualLocked: true } : {}),
+      ...(existingLog.isRetroactiveBackfill ? { isRetroactiveBackfill: true } : {}),
       notes: data.notes ?? existingLog.notes,
       xpEarned: newXp,
       loggedAt: new Date().toISOString(),
     };
-
-    // Save log to Firestore
-    await saveLogToDb(state.currentUser.uid, logKey, newLog);
 
     const updatedLogs = {
       ...state.logs,
       [logKey]: newLog,
     };
 
-    // Recompute streak schedule-aware
-    const { currentStreak, bestStreak, unlockedChallenges } = computeHabitStreaks(
-      habit,
-      updatedLogs
-    );
-
-    const allCompletedLogs = Object.values(updatedLogs).filter(
-      (l) => l.habitId === habitId && l.status === 'COMPLETED'
-    );
-
-    // Filter counts properly per period
-    const timesCompletedThisWeek = allCompletedLogs.filter((l) =>
-      isDateInThisWeek(l.date)
-    ).length;
-    const timesCompletedThisMonth = allCompletedLogs.filter((l) =>
-      isDateInThisMonth(l.date)
-    ).length;
-    const timesCompletedThisYear = allCompletedLogs.filter((l) =>
-      isDateInThisYear(l.date)
-    ).length;
-    const timesCompletedAllTime = allCompletedLogs.length;
-
-    const updatedHabit: Habit = {
-      ...habit,
-      stats: {
-        ...habit.stats,
-        currentStreak,
-        bestStreak,
-        unlockedChallenges,
-        timesCompletedAllTime,
-        timesCompletedThisYear,
-        timesCompletedThisMonth,
-        timesCompletedThisWeek,
-        totalTrackedDays: Object.values(updatedLogs).filter(
-          (l) => l.habitId === habitId
-        ).length,
-      },
-      updatedAt: new Date().toISOString(),
-    };
-
-    await updateHabitInDb(state.currentUser.uid, updatedHabit);
+    const updatedHabit = buildHabitWithRecomputedStats(habit, updatedLogs);
 
     // 100% PERFECT DAY BONUS ALGORITHM
     const currentPerfectDays = state.user?.gamification?.perfectDaysCompleted || [];
@@ -867,7 +879,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
         };
 
     if (justAwarded) {
-      // Confetti celebration
       confetti({
         particleCount: 100,
         spread: 80,
@@ -876,11 +887,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
       });
     }
 
-    // Update user XP & vitality in Firestore if changed
     const totalXpDelta = xpDelta + extraBonusXp;
-    const perfectDaysChanged = updatedPerfectDays.length !== currentPerfectDays.length ||
+    const perfectDaysChanged =
+      updatedPerfectDays.length !== currentPerfectDays.length ||
       updatedPerfectDays.some((d, i) => d !== currentPerfectDays[i]);
 
+    let updatedUser: UserProfile | undefined;
     if (state.user && (totalXpDelta !== 0 || bonusHeartHealed > 0 || perfectDaysChanged)) {
       const newTotalXp = Math.max(0, state.user.gamification.totalXp + totalXpDelta);
       const lvlInfo = levelFromXp(newTotalXp);
@@ -889,7 +901,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const heartCapacityGain = Math.max(0, newMaxHearts - oldMaxHearts);
       const newHearts = Math.min(newMaxHearts, currentHearts + heartCapacityGain + bonusHeartHealed);
 
-      const updatedUser: UserProfile = {
+      updatedUser = {
         ...state.user,
         gamification: {
           ...state.user.gamification,
@@ -901,19 +913,137 @@ export const useAppStore = create<AppState>()((set, get) => ({
           perfectDaysCompleted: updatedPerfectDays,
         },
       };
-
-      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
-      set((s) => ({ user: updatedUser }));
     }
 
-    // Functional state update avoids stale snapshot overwrite
+    // Apply optimistic state immediately so rapid taps never race with Firestore
     set((s) => ({
       logs: {
         ...s.logs,
         [logKey]: newLog,
       },
       habits: s.habits.map((h) => (h.id === habitId ? updatedHabit : h)),
+      ...(updatedUser ? { user: updatedUser } : {}),
     }));
+
+    // Persist asynchronously to Firestore
+    await saveLogToDb(state.currentUser.uid, logKey, newLog);
+    await updateHabitInDb(state.currentUser.uid, updatedHabit);
+    if (updatedUser) {
+      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    }
+  },
+
+  backfillPastHabitEntries: async (habitId, entries) => {
+    const state = get();
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit || !state.currentUser) return 0;
+
+    // Strictly one-time per habit
+    if (habit.pastBackfillUsedAt) {
+      console.warn('One-time past entry backfill already used for habit:', habitId);
+      return 0;
+    }
+
+    const todayKey = getTodayKey();
+    const updatedLogs: Record<string, HabitLog> = { ...state.logs };
+    const newlySaved: Array<{ logKey: string; log: HabitLog }> = [];
+    let totalXpDelta = 0;
+
+    for (const entry of entries) {
+      if (!entry.dateKey || entry.dateKey >= todayKey) continue;
+      const logKey = `${habitId}_${entry.dateKey}`;
+      const existing = updatedLogs[logKey];
+      if (existing && (existing.status === 'COMPLETED' || existing.status === 'EXCUSED' || existing.status === 'SKIPPED' || existing.isRetroactiveBackfill)) {
+        continue;
+      }
+
+      const candidate: Partial<HabitLog> = {
+        ...(existing || {}),
+        date: entry.dateKey,
+        habitId,
+        valueYesNo: entry.valueYesNo,
+        valueNumeric: entry.valueNumeric,
+        valueTimerSeconds: entry.valueTimerSeconds,
+        valueChecklistCompletedItemIds: entry.valueChecklistCompletedItemIds,
+        valuePairCompletedSlotIds: entry.valuePairCompletedSlotIds,
+      };
+
+      const { isSuccess } = evaluateHabitSuccess(habit, candidate);
+      if (!isSuccess) continue;
+
+      const earnedXp = calculateXpForCompletion(habit, habit.stats.currentStreak);
+      totalXpDelta += earnedXp - (existing?.xpEarned || 0);
+
+      const newLog: HabitLog = {
+        date: entry.dateKey,
+        habitId,
+        status: 'COMPLETED',
+        ...(entry.valueYesNo !== undefined ? { valueYesNo: entry.valueYesNo } : {}),
+        ...(entry.valueNumeric !== undefined ? { valueNumeric: entry.valueNumeric } : {}),
+        ...(entry.valueTimerSeconds !== undefined ? { valueTimerSeconds: entry.valueTimerSeconds } : {}),
+        ...(entry.valueChecklistCompletedItemIds !== undefined
+          ? { valueChecklistCompletedItemIds: entry.valueChecklistCompletedItemIds }
+          : {}),
+        ...(entry.valuePairCompletedSlotIds !== undefined
+          ? { valuePairCompletedSlotIds: entry.valuePairCompletedSlotIds }
+          : {}),
+        isManualLocked: true,
+        isRetroactiveBackfill: true,
+        notes: 'Logged via one-time past entry',
+        xpEarned: earnedXp,
+        loggedAt: new Date().toISOString(),
+      };
+
+      updatedLogs[logKey] = newLog;
+      newlySaved.push({ logKey, log: newLog });
+    }
+
+    if (newlySaved.length === 0) return 0;
+
+    const updatedHabit = buildHabitWithRecomputedStats(habit, updatedLogs, {
+      pastBackfillUsedAt: new Date().toISOString(),
+    });
+
+    let updatedUser: UserProfile | undefined;
+    if (state.user && totalXpDelta > 0) {
+      const newTotalXp = Math.max(0, state.user.gamification.totalXp + totalXpDelta);
+      const lvlInfo = levelFromXp(newTotalXp);
+      const oldMaxHearts = state.user.gamification.maxHearts ?? 5;
+      const newMaxHearts = calculateMaxHearts(newTotalXp);
+      const heartCapacityGain = Math.max(0, newMaxHearts - oldMaxHearts);
+      const newHearts = Math.min(newMaxHearts, (state.user.gamification.hearts ?? 5) + heartCapacityGain);
+
+      updatedUser = {
+        ...state.user,
+        gamification: {
+          ...state.user.gamification,
+          totalXp: newTotalXp,
+          level: lvlInfo.level,
+          levelTitle: lvlInfo.title,
+          hearts: newHearts,
+          maxHearts: newMaxHearts,
+        },
+      };
+    }
+
+    set((s) => ({
+      logs: {
+        ...s.logs,
+        ...Object.fromEntries(newlySaved.map(({ logKey, log }) => [logKey, log])),
+      },
+      habits: s.habits.map((h) => (h.id === habitId ? updatedHabit : h)),
+      ...(updatedUser ? { user: updatedUser } : {}),
+    }));
+
+    for (const { logKey, log } of newlySaved) {
+      await saveLogToDb(state.currentUser.uid, logKey, log);
+    }
+    await updateHabitInDb(state.currentUser.uid, updatedHabit);
+    if (updatedUser) {
+      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    }
+
+    return newlySaved.length;
   },
 
   skipHabit: async (habitId, dateKey, notes) => {

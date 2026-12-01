@@ -98,6 +98,7 @@ export interface Habit {
   frequency: HabitFrequency;
   schedule: HabitSchedule;
   stats: HabitStats;
+  pastBackfillUsedAt?: string; // Set once when 1-time past entries are logged
   isArchived?: boolean;
   order?: number;
   createdAt: string;
@@ -117,6 +118,8 @@ export interface HabitLog {
   valueTimerSeconds?: number;
   valueChecklistCompletedItemIds?: string[];
   valuePairCompletedSlotIds?: string[];
+  isManualLocked?: boolean;
+  isRetroactiveBackfill?: boolean;
   notes?: string;
   missedReasonType?: MissedReasonType;
   missedReasonText?: string;

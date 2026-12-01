@@ -137,22 +137,31 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
   }).length;
   const isAllCompletedToday = totalDueCount > 0 && completedDueCount === totalDueCount;
 
-  // Floating celebratory toast when user achieves 100% completion
+  // Floating celebratory toast when user achieves 100% completion (auto-fades smoothly)
   const [showPerfectDayToast, setShowPerfectDayToast] = useState(false);
+  const [isToastFading, setIsToastFading] = useState(false);
   const prevCompletedRef = useRef({ date: selectedDate, count: completedDueCount });
 
   useEffect(() => {
     const isToday = selectedDate === todayKey;
     const isSameDate = prevCompletedRef.current.date === selectedDate;
     const countIncreased = completedDueCount > prevCompletedRef.current.count;
+    prevCompletedRef.current = { date: selectedDate, count: completedDueCount };
 
     // Only fire celebratory toast for today upon an actual check-in increase
     if (isToday && isSameDate && countIncreased && isAllCompletedToday) {
+      setIsToastFading(false);
       setShowPerfectDayToast(true);
-      const timer = setTimeout(() => setShowPerfectDayToast(false), 5000);
-      return () => clearTimeout(timer);
+      const fadeTimer = setTimeout(() => setIsToastFading(true), 2300);
+      const hideTimer = setTimeout(() => {
+        setShowPerfectDayToast(false);
+        setIsToastFading(false);
+      }, 3000);
+      return () => {
+        clearTimeout(fadeTimer);
+        clearTimeout(hideTimer);
+      };
     }
-    prevCompletedRef.current = { date: selectedDate, count: completedDueCount };
   }, [selectedDate, todayKey, completedDueCount, isAllCompletedToday]);
 
   // Check if a habit is completed/excused on the currently selected date
@@ -859,11 +868,18 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
         </>
       )}
 
-      {/* 100% PERFECT DAY CELEBRATION FLOATING TOAST */}
+      {/* 100% PERFECT DAY CELEBRATION FLOATING TOAST (Below Navbar, Auto-Fades) */}
       {!isJustTrackingOnly && showPerfectDayToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-ink/95 text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2.5 rounded-full shadow-2xl border border-amber-400/50 flex items-center gap-2.5 animate-in slide-in-from-top-4 duration-300">
-          <Sparkles size={16} className="text-amber-400 shrink-0" />
-          <span>🎉 <strong>100% Perfect Day!</strong> +100 Bonus Willpower XP Awarded! ⚡</span>
+        <div
+          className={clsx(
+            'fixed top-[calc(env(safe-area-inset-top,0px)+5.25rem)] left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-sm z-40 pointer-events-none bg-ink/95 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-2xl shadow-2xl border border-amber-400/50 flex items-center justify-center gap-2 transition-all duration-700',
+            isToastFading ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0 animate-in slide-in-from-top-3 duration-300'
+          )}
+        >
+          <Sparkles size={15} className="text-amber-400 shrink-0" />
+          <span className="truncate sm:whitespace-normal text-center">
+            🎉 <strong>100% Perfect Day!</strong> +100 Bonus Willpower XP! ⚡
+          </span>
         </div>
       )}
 

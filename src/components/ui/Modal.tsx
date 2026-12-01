@@ -225,8 +225,8 @@ export const Modal: React.FC<ModalProps> = ({
       >
         {/* Header */}
         {(title || subtitle) ? (
-          <div className="px-6 pt-6 pb-4 border-b border-hairline flex items-center justify-between bg-[#f9f7f3] shrink-0">
-            <div>
+          <div className="px-4 sm:px-6 pt-5 sm:pt-6 pb-3.5 sm:pb-4 border-b border-hairline flex items-center justify-between gap-2 bg-[#f9f7f3] shrink-0">
+            <div className="min-w-0">
               {title && (
                 <h3
                   id={titleId}
@@ -245,7 +245,7 @@ export const Modal: React.FC<ModalProps> = ({
               disabled={isBusy}
               aria-label="Close modal"
               className={clsx(
-                'p-2 text-charcoal rounded-full transition-colors',
+                'p-2 text-charcoal rounded-full transition-colors shrink-0',
                 isBusy
                   ? 'opacity-40 cursor-not-allowed'
                   : 'hover:text-ink hover:bg-surface-bone cursor-pointer'
@@ -273,7 +273,7 @@ export const Modal: React.FC<ModalProps> = ({
         )}
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto overflow-x-hidden space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="w-full min-w-0 px-4 py-4 sm:p-6 overflow-y-auto overflow-x-hidden space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           {children}
         </div>
       </div>

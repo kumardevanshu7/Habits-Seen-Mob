@@ -39,11 +39,12 @@ import {
 } from 'date-fns';
 import clsx from 'clsx';
 
-import { computeHabitStreaks, getPairSlotIds } from '../../utils/streakEngine';
+import { computeHabitStreaks, evaluateHabitSuccess, getPairSlotIds } from '../../utils/streakEngine';
 import { isDateInThisWeek, isDateInThisMonth, getTodayKey } from '../../utils/dateMath';
 import { SecurityModal } from '../security/SecurityModal';
 import { PairSlotsGroup } from '../habits/PairSlotsGroup';
 import { ChecklistPartsGroup } from '../habits/ChecklistPartsGroup';
+import { formatTimerClock } from '../habits/TimerTrackerControl';
 
 interface HabitDetailsModalProps {
   habit: Habit | null;
@@ -58,28 +59,42 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
   onClose,
   onEdit,
 }) => {
-  const { categories, logs, deleteHabit } = useAppStore();
+  const { categories, logs, habits, deleteHabit, backfillPastHabitEntries } = useAppStore();
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState(new Date());
   const [showAllLogs, setShowAllLogs] = useState(false);
   const [pendingSecurityAction, setPendingSecurityAction] = useState<{
-    type: 'edit' | 'delete';
+    type: 'edit' | 'delete' | 'backfill';
     title: string;
   } | null>(null);
+  const [isBackfillMode, setIsBackfillMode] = useState(false);
+  const [selectedPastDates, setSelectedPastDates] = useState<string[]>([]);
+  const [backfillNumericInput, setBackfillNumericInput] = useState<string>('');
+  const [backfillTimerSecs, setBackfillTimerSecs] = useState<number>(0);
+  const [backfillError, setBackfillError] = useState<string>('');
+  const [backfillNotice, setBackfillNotice] = useState<string>('');
+  const [isSavingBackfill, setIsSavingBackfill] = useState(false);
+
+  const liveHabit = (habit && habits.find((h) => h.id === habit.id)) || habit;
 
   useEffect(() => {
     setCurrentCalendarMonth(new Date());
-  }, [habit?.id]);
+    setIsBackfillMode(false);
+    setSelectedPastDates([]);
+    setBackfillError('');
+    setBackfillNotice('');
+  }, [habit?.id, isOpen]);
 
-  if (!habit) return null;
+  if (!liveHabit) return null;
 
-  const isJustTracking = habit.frequency?.type === 'JUST_TRACKING';
+  const hasUsedBackfill = Boolean(liveHabit.pastBackfillUsedAt);
+  const isJustTracking = liveHabit.frequency?.type === 'JUST_TRACKING';
 
-  const category = categories.find((c) => c.id === habit.categoryId);
+  const category = categories.find((c) => c.id === liveHabit.categoryId);
   const CategoryIcon =
     CATEGORY_ICONS.find((i) => i.id === category?.icon)?.icon || CATEGORY_ICONS[0].icon;
 
   // Filter logs for this habit and derive live stats dynamically
-  const habitLogs = Object.values(logs || {}).filter((l) => l && l.habitId === habit.id);
+  const habitLogs = Object.values(logs || {}).filter((l) => l && l.habitId === liveHabit.id);
   const completedLogs = habitLogs.filter((l) => l.status === 'COMPLETED');
   const excusedLogs = habitLogs.filter((l) => l.status === 'EXCUSED');
   const missedLogs = habitLogs.filter((l) => l.status === 'MISSED' || l.status === 'FAILED');
@@ -160,16 +175,16 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
 
   let streakInfo = { currentStreak: 0, bestStreak: 0, unlockedChallenges: [] as number[] };
   try {
-    streakInfo = computeHabitStreaks(habit, logs || {});
+    streakInfo = computeHabitStreaks(liveHabit, logs || {});
   } catch (err) {
     console.error('Failed to compute streaks:', err);
   }
 
-  const currentStreak = streakInfo.currentStreak ?? habit.stats?.currentStreak ?? 0;
-  const bestStreak = Math.max(streakInfo.bestStreak ?? 0, habit.stats?.bestStreak ?? 0);
+  const currentStreak = streakInfo.currentStreak ?? liveHabit.stats?.currentStreak ?? 0;
+  const bestStreak = Math.max(streakInfo.bestStreak ?? 0, liveHabit.stats?.bestStreak ?? 0);
   const unlockedBadges = streakInfo.unlockedChallenges?.length
     ? streakInfo.unlockedChallenges
-    : (habit.stats?.unlockedChallenges || []);
+    : (liveHabit.stats?.unlockedChallenges || []);
 
   const unlockedBadgesCount = STREAK_CHALLENGES.filter(
     (challenge) => bestStreak >= challenge.days || unlockedBadges.includes(challenge.days)
@@ -177,7 +192,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
 
   const timesCompletedThisWeek = habitLogs.filter((l) => l.status === 'COMPLETED' && l.date && isDateInThisWeek(l.date)).length;
   const timesCompletedThisMonth = habitLogs.filter((l) => l.status === 'COMPLETED' && l.date && isDateInThisMonth(l.date)).length;
-  const timesCompletedAllTime = completedLogs.length || habit.stats?.timesCompletedAllTime || 0;
+  const timesCompletedAllTime = completedLogs.length || liveHabit.stats?.timesCompletedAllTime || 0;
 
   const successRate =
     totalTracked > 0 ? Math.round((completedLogs.length / totalTracked) * 100) : 0;
@@ -187,29 +202,148 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
   const monthEnd = endOfMonth(currentCalendarMonth);
   const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
+  const initBackfillDefaults = () => {
+    setSelectedPastDates([]);
+    setBackfillError('');
+    if (liveHabit.type === 'NUMERIC') {
+      const cfg = liveHabit.config.numeric;
+      const g = cfg?.goal ?? 1;
+      const defaultNum = cfg?.operator === 'LESS_THAN' ? Math.max(0, g - 1) : g;
+      setBackfillNumericInput(String(defaultNum));
+    } else if (liveHabit.type === 'TIMER') {
+      const cfg = liveHabit.config.timer;
+      const t = cfg?.targetSeconds ?? 900;
+      const defaultSecs =
+        cfg?.operator === 'LESS_THAN'
+          ? Math.max(60, Math.floor(t / 2))
+          : cfg?.operator === 'ANY_VALUE'
+          ? 300
+          : t;
+      setBackfillTimerSecs(defaultSecs);
+    }
+  };
+
   const handleRequestEdit = () => {
     setPendingSecurityAction({
       type: 'edit',
-      title: `Authorize editing habit: "${habit.name}"`,
+      title: `Authorize editing habit: "${liveHabit.name}"`,
+    });
+  };
+
+  const handleRequestBackfill = () => {
+    if (hasUsedBackfill) return;
+    setPendingSecurityAction({
+      type: 'backfill',
+      title: `Unlock one-time past entry calendar for "${liveHabit.name}"`,
     });
   };
 
   const handleRequestDelete = () => {
     setPendingSecurityAction({
       type: 'delete',
-      title: `Permanently delete habit: "${habit.name}" and all historical stats`,
+      title: `Permanently delete habit: "${liveHabit.name}" and all historical stats`,
     });
   };
 
   const handleExecuteSecurityAction = async () => {
     if (!pendingSecurityAction) return;
     if (pendingSecurityAction.type === 'edit') {
-      onEdit?.(habit);
+      onEdit?.(liveHabit);
+    } else if (pendingSecurityAction.type === 'backfill') {
+      initBackfillDefaults();
+      setIsBackfillMode(true);
     } else if (pendingSecurityAction.type === 'delete') {
-      await deleteHabit(habit.id);
+      await deleteHabit(liveHabit.id);
       onClose();
     }
     setPendingSecurityAction(null);
+  };
+
+  const togglePastDate = (dateKey: string) => {
+    setBackfillError('');
+    setSelectedPastDates((prev) =>
+      prev.includes(dateKey) ? prev.filter((d) => d !== dateKey) : [...prev, dateKey].sort()
+    );
+  };
+
+  const handleSaveBackfill = async () => {
+    if (hasUsedBackfill || selectedPastDates.length === 0 || isSavingBackfill) return;
+    setBackfillError('');
+
+    const payloadBase: {
+      valueYesNo?: boolean;
+      valueNumeric?: number;
+      valueTimerSeconds?: number;
+      valueChecklistCompletedItemIds?: string[];
+      valuePairCompletedSlotIds?: string[];
+    } = {};
+
+    if (liveHabit.type === 'YES_NO') {
+      payloadBase.valueYesNo = true;
+    } else if (liveHabit.type === 'NUMERIC') {
+      const parsed = Number(backfillNumericInput);
+      if (backfillNumericInput.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
+        setBackfillError('Enter a valid numeric value.');
+        return;
+      }
+      payloadBase.valueNumeric = parsed;
+    } else if (liveHabit.type === 'TIMER') {
+      payloadBase.valueTimerSeconds = backfillTimerSecs;
+    } else if (liveHabit.type === 'CHECKLIST') {
+      payloadBase.valueChecklistCompletedItemIds = (liveHabit.config.checklist?.items || []).map((i) => i.id);
+    } else if (liveHabit.type === 'PAIR') {
+      payloadBase.valuePairCompletedSlotIds = getPairSlotIds(liveHabit.config.pair?.pairs || []);
+    }
+
+    const { isSuccess } = evaluateHabitSuccess(liveHabit, payloadBase);
+    if (!isSuccess) {
+      if (liveHabit.type === 'NUMERIC') {
+        const op = liveHabit.config.numeric?.operator || 'AT_LEAST';
+        const g = liveHabit.config.numeric?.goal ?? 1;
+        setBackfillError(
+          op === 'LESS_THAN'
+            ? `Value must be less than ${g} to count as completed.`
+            : op === 'EXACTLY'
+            ? `Value must be exactly ${g} to count as completed.`
+            : op === 'ANY_VALUE'
+            ? 'Value must be greater than 0.'
+            : `Value must be at least ${g} to count as completed.`
+        );
+      } else if (liveHabit.type === 'TIMER') {
+        const op = liveHabit.config.timer?.operator || 'AT_LEAST';
+        const t = liveHabit.config.timer?.targetSeconds ?? 60;
+        setBackfillError(
+          op === 'LESS_THAN'
+            ? `Duration must be less than ${formatTimerClock(t)}.`
+            : op === 'ANY_VALUE'
+            ? 'Duration must be greater than 0s.'
+            : `Duration must be at least ${formatTimerClock(t)}.`
+        );
+      } else {
+        setBackfillError('Entry value does not meet habit completion target.');
+      }
+      return;
+    }
+
+    setIsSavingBackfill(true);
+    try {
+      const savedCount = await backfillPastHabitEntries(
+        liveHabit.id,
+        selectedPastDates.map((dateKey) => ({
+          dateKey,
+          ...payloadBase,
+        }))
+      );
+      setIsBackfillMode(false);
+      setSelectedPastDates([]);
+      if (savedCount > 0) {
+        setBackfillNotice(
+          `✅ ${savedCount} past ${savedCount === 1 ? 'entry' : 'entries'} saved & permanently locked (1-time limit used).`
+        );
+      }
+    } finally {
+      setIsSavingBackfill(false);
+    }
   };
 
   return (
@@ -217,13 +351,13 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
       <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={habit.name}
-      subtitle={habit.description || 'Behavioral analytics & consistency tracker'}
+      title={liveHabit.name}
+      subtitle={liveHabit.description || 'Behavioral analytics & consistency tracker'}
       maxWidth="xl"
     >
       <div className="space-y-6">
         {/* HEADER BADGE */}
-        <div className="flex items-center justify-between gap-2 p-3 sm:p-4 bg-surface-card rounded-2xl border border-hairline shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4 bg-surface-card rounded-2xl border border-hairline shadow-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="w-10 h-10 rounded-full flex items-center justify-center shadow-xs shrink-0"
@@ -239,12 +373,26 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 {category?.name || 'Category'}
               </span>
               <p className="text-xs sm:text-sm font-semibold text-charcoal truncate">
-                Priority: <span className="font-mono text-primary font-bold">{habit.schedule?.priority ?? 50}/100</span>
+                Priority: <span className="font-mono text-primary font-bold">{liveHabit.schedule?.priority ?? 50}/100</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={hasUsedBackfill}
+              onClick={handleRequestBackfill}
+              className={clsx(
+                'gap-1 text-xs py-1.5 px-2.5 h-8',
+                hasUsedBackfill && 'opacity-60 cursor-not-allowed'
+              )}
+              title={hasUsedBackfill ? 'One-time past entry already used' : 'Log past entries (One-time only)'}
+            >
+              {hasUsedBackfill ? <Lock size={12} /> : <History size={13} />}
+              <span>{hasUsedBackfill ? 'Past Used' : 'Past (1×)'}</span>
+            </Button>
             {onEdit && (
               <Button
                 variant="outline"
@@ -287,7 +435,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         )}
 
         {/* PAIR HABIT BREAKDOWN (TODAY) */}
-        {habit.type === 'PAIR' && (habit.config.pair?.pairs?.length || 0) > 0 && (
+        {liveHabit.type === 'PAIR' && (liveHabit.config.pair?.pairs?.length || 0) > 0 && (
           <div className="p-4 bg-surface-card border border-hairline rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-charcoal">
@@ -298,8 +446,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               </span>
             </div>
             <PairSlotsGroup
-              pairs={habit.config.pair?.pairs || []}
-              completedSlotIds={logs?.[`${habit.id}_${getTodayKey()}`]?.valuePairCompletedSlotIds || []}
+              pairs={liveHabit.config.pair?.pairs || []}
+              completedSlotIds={logs?.[`${liveHabit.id}_${getTodayKey()}`]?.valuePairCompletedSlotIds || []}
               readOnly
               compact
             />
@@ -307,7 +455,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         )}
 
         {/* MULTI-PART COMBO BREAKDOWN (TODAY) */}
-        {habit.type === 'CHECKLIST' && (habit.config.checklist?.items?.length || 0) > 0 && (
+        {liveHabit.type === 'CHECKLIST' && (liveHabit.config.checklist?.items?.length || 0) > 0 && (
           <div className="p-4 bg-surface-card border border-hairline rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-charcoal">
@@ -318,9 +466,9 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               </span>
             </div>
             <ChecklistPartsGroup
-              items={habit.config.checklist?.items || []}
-              completedItemIds={logs?.[`${habit.id}_${getTodayKey()}`]?.valueChecklistCompletedItemIds || []}
-              showStarBadges={habit.config.checklist?.successCondition === 'STARRED_ONLY'}
+              items={liveHabit.config.checklist?.items || []}
+              completedItemIds={logs?.[`${liveHabit.id}_${getTodayKey()}`]?.valueChecklistCompletedItemIds || []}
+              showStarBadges={liveHabit.config.checklist?.successCondition === 'STARRED_ONLY'}
               readOnly
               compact
             />
@@ -516,37 +664,158 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         </div>
 
         {/* 4. INTERACTIVE CALENDAR VIEW */}
-        <div className="p-4 bg-surface-card border border-hairline rounded-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="p-3.5 sm:p-4 bg-surface-card border border-hairline rounded-2xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-charcoal flex items-center gap-1.5 shrink-0">
               <CalendarIcon size={14} className="text-primary" /> Habit Activity Calendar
             </h4>
-            <div className="flex items-center gap-1 bg-surface-bone/60 p-0.5 rounded-full border border-hairline shrink-0 ml-auto">
-              <button
-                type="button"
-                aria-label="Previous Month"
-                onClick={() => setCurrentCalendarMonth(subMonths(currentCalendarMonth, 1))}
-                className="w-6 h-6 rounded-full bg-surface-card hover:bg-stone/20 text-charcoal flex items-center justify-center border border-hairline transition-all active:scale-95 cursor-pointer shadow-2xs"
-                title="Previous Month"
-              >
-                <ChevronLeft size={13} />
-              </button>
-              <span className="text-xs font-bold text-ink font-mono px-2 text-center whitespace-nowrap min-w-[110px]">
-                {format(currentCalendarMonth, 'MMMM yyyy')}
-              </span>
-              <button
-                type="button"
-                aria-label="Next Month"
-                onClick={() => setCurrentCalendarMonth(addMonths(currentCalendarMonth, 1))}
-                className="w-6 h-6 rounded-full bg-surface-card hover:bg-stone/20 text-charcoal flex items-center justify-center border border-hairline transition-all active:scale-95 cursor-pointer shadow-2xs"
-                title="Next Month"
-              >
-                <ChevronRight size={13} />
-              </button>
+            <div className="flex items-center gap-1.5 flex-wrap ml-auto">
+              {!isBackfillMode && (
+                <button
+                  type="button"
+                  disabled={hasUsedBackfill}
+                  onClick={handleRequestBackfill}
+                  className={clsx(
+                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all',
+                    hasUsedBackfill
+                      ? 'bg-surface-bone text-charcoal/60 border-hairline cursor-not-allowed'
+                      : 'bg-primary/10 text-primary border-primary/25 hover:bg-primary/20 cursor-pointer active:scale-95'
+                  )}
+                  title={hasUsedBackfill ? 'One-time past entry already used' : 'Enter missed past dates once via Security check'}
+                >
+                  {hasUsedBackfill ? <Lock size={11} /> : <Edit2 size={11} />}
+                  <span>{hasUsedBackfill ? 'Past Locked (1× Used)' : 'Log Past (1×)'}</span>
+                </button>
+              )}
+              <div className="flex items-center gap-1 bg-surface-bone/60 p-0.5 rounded-full border border-hairline shrink-0">
+                <button
+                  type="button"
+                  aria-label="Previous Month"
+                  onClick={() => setCurrentCalendarMonth(subMonths(currentCalendarMonth, 1))}
+                  className="w-6 h-6 rounded-full bg-surface-card hover:bg-stone/20 text-charcoal flex items-center justify-center border border-hairline transition-all active:scale-95 cursor-pointer shadow-2xs"
+                  title="Previous Month"
+                >
+                  <ChevronLeft size={13} />
+                </button>
+                <span className="text-xs font-bold text-ink font-mono px-2 text-center whitespace-nowrap min-w-[100px]">
+                  {format(currentCalendarMonth, 'MMMM yyyy')}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next Month"
+                  onClick={() => setCurrentCalendarMonth(addMonths(currentCalendarMonth, 1))}
+                  className="w-6 h-6 rounded-full bg-surface-card hover:bg-stone/20 text-charcoal flex items-center justify-center border border-hairline transition-all active:scale-95 cursor-pointer shadow-2xs"
+                  title="Next Month"
+                >
+                  <ChevronRight size={13} />
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Calendar Day Grid (Monday First, Read-Only) */}
+          {backfillNotice && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+              <span>{backfillNotice}</span>
+            </div>
+          )}
+
+          {isBackfillMode && !hasUsedBackfill && (
+            <div className="p-3 rounded-2xl bg-amber-50/90 border border-amber-300 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-amber-950 block">
+                    📅 One-Time Past Entries Mode ({selectedPastDates.length} selected)
+                  </span>
+                  <span className="text-[11px] text-amber-900/80 block mt-0.5">
+                    Tap unlogged past dates below. Once saved, they lock forever and this 1-time backfill cannot be repeated.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBackfillMode(false);
+                    setSelectedPastDates([]);
+                    setBackfillError('');
+                  }}
+                  className="text-[11px] font-bold text-charcoal hover:text-ink px-2 py-1 rounded-lg bg-white border border-amber-200 shrink-0"
+                >
+                  Cancel
+                </button>
+              </div>
+
+              {liveHabit.type === 'NUMERIC' && (
+                <div className="flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border border-amber-200">
+                  <span className="text-xs font-semibold text-ink">
+                    Value per selected day ({liveHabit.config.numeric?.unit || 'units'}):
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={backfillNumericInput}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9.]/g, '');
+                      setBackfillNumericInput(raw);
+                      setBackfillError('');
+                    }}
+                    className="w-24 text-center font-mono font-bold text-sm px-2.5 py-1.5 rounded-lg border border-hairline bg-surface-bone text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+              )}
+
+              {liveHabit.type === 'TIMER' && (() => {
+                const targetSecs = liveHabit.config.timer?.targetSeconds || 900;
+                const maxSecs = Math.max(Math.ceil(targetSecs * 1.5), targetSecs + 600, 300);
+                const stepSecs = maxSecs <= 120 ? 5 : maxSecs <= 1200 ? 30 : 60;
+                return (
+                  <div className="p-2.5 bg-white rounded-xl border border-amber-200 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-ink">Time per selected day:</span>
+                      <span className="font-mono font-bold text-primary">
+                        {formatTimerClock(backfillTimerSecs)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxSecs}
+                      step={stepSecs}
+                      value={Math.min(maxSecs, backfillTimerSecs)}
+                      onChange={(e) => {
+                        setBackfillTimerSecs(Number(e.target.value));
+                        setBackfillError('');
+                      }}
+                      className="w-full h-2 accent-primary cursor-pointer"
+                    />
+                  </div>
+                );
+              })()}
+
+              {backfillError && (
+                <p className="text-xs font-semibold text-red-600">{backfillError}</p>
+              )}
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={selectedPastDates.length === 0 || isSavingBackfill}
+                  onClick={handleSaveBackfill}
+                  className="gap-1.5"
+                >
+                  <Lock size={12} />
+                  <span>
+                    {isSavingBackfill
+                      ? 'Saving...'
+                      : `Save ${selectedPastDates.length} Past ${selectedPastDates.length === 1 ? 'Entry' : 'Entries'} (Lock Forever)`}
+                  </span>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Calendar Day Grid (Monday First) */}
           <div className="grid grid-cols-7 gap-1 text-center">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, idx) => (
               <span key={idx} className="text-[10px] font-bold text-charcoal py-1">
@@ -559,7 +828,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
             ))}
             {daysInMonth.map((day) => {
               const dateKey = format(day, 'yyyy-MM-dd');
-              const logKey = `${habit.id}_${dateKey}`;
+              const logKey = `${liveHabit.id}_${dateKey}`;
               const dayLog = logs?.[logKey];
               const isCompleted = dayLog?.status === 'COMPLETED';
               const isExcused = dayLog?.status === 'EXCUSED';
@@ -567,23 +836,40 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               const isSkipped = dayLog?.status === 'SKIPPED';
               const isToday = isSameDay(day, new Date());
               const isFuture = isAfter(startOfDay(day), startOfDay(new Date()));
+              const todayKey = getTodayKey();
+              const isPastSelectable =
+                isBackfillMode &&
+                !hasUsedBackfill &&
+                dateKey < todayKey &&
+                !isCompleted &&
+                !isExcused &&
+                !isSkipped;
+              const isSelectedForBackfill = selectedPastDates.includes(dateKey);
 
               return (
-                <div
+                <button
+                  type="button"
                   key={dateKey}
+                  disabled={!isPastSelectable}
+                  onClick={() => isPastSelectable && togglePastDate(dateKey)}
                   aria-label={`${dateKey} activity`}
                   className={clsx(
                     'h-9 rounded-xl flex flex-col items-center justify-center text-xs font-mono transition-all border select-none',
-                    isCompleted && 'bg-badge-success text-white border-badge-success font-bold shadow-2xs',
-                    isExcused && 'bg-blue-100 text-blue-700 border-blue-300 font-bold',
-                    isMissed && 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
-                    isSkipped && 'bg-red-100 text-red-600 border-red-200',
-                    !dayLog && !isFuture && 'bg-surface-bone text-charcoal border-hairline/60',
+                    isSelectedForBackfill && 'bg-primary text-white border-primary ring-2 ring-primary/40 font-bold shadow-xs scale-[1.03] cursor-pointer',
+                    !isSelectedForBackfill && isCompleted && 'bg-badge-success text-white border-badge-success font-bold shadow-2xs',
+                    !isSelectedForBackfill && isExcused && 'bg-blue-100 text-blue-700 border-blue-300 font-bold',
+                    !isSelectedForBackfill && isMissed && 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+                    !isSelectedForBackfill && isSkipped && 'bg-red-100 text-red-600 border-red-200',
+                    !isSelectedForBackfill && !dayLog && !isFuture && 'bg-surface-bone text-charcoal border-hairline/60',
+                    isPastSelectable && !isSelectedForBackfill && 'hover:border-primary hover:bg-primary/10 cursor-pointer ring-1 ring-amber-400/50',
+                    !isPastSelectable && 'cursor-default',
                     isFuture && 'opacity-35 bg-surface-bone/50 text-charcoal/50 border-hairline/30',
                     isToday && 'border-primary ring-1 ring-primary/30 font-bold bg-primary/5 text-primary'
                   )}
                   title={`${dateKey}: ${
-                    isCompleted
+                    isSelectedForBackfill
+                      ? 'Selected for 1-time past entry'
+                      : isCompleted
                       ? 'Completed'
                       : isFuture
                       ? 'Upcoming'
@@ -597,23 +883,26 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                   }`}
                 >
                   <span>{format(day, 'd')}</span>
-                  {isCompleted && (
+                  {isSelectedForBackfill && (
+                    <span className="text-[8px] leading-none font-bold">+ADD</span>
+                  )}
+                  {!isSelectedForBackfill && isCompleted && (
                     <div className="flex items-center gap-0.5 text-[8px] leading-none">
                       <span>✓</span>
-                      {isJustTracking && <Lock size={7} />}
+                      {(isJustTracking || dayLog?.isManualLocked || dayLog?.isRetroactiveBackfill) && <Lock size={7} />}
                     </div>
                   )}
-                  {isExcused && <span className="text-[8px] leading-none">🛡️</span>}
-                  {isMissed && <span className="text-[8px] leading-none">!</span>}
-                  {isSkipped && <span className="text-[8px] leading-none">⏭️</span>}
-                </div>
+                  {!isSelectedForBackfill && isExcused && <span className="text-[8px] leading-none">🛡️</span>}
+                  {!isSelectedForBackfill && isMissed && <span className="text-[8px] leading-none">!</span>}
+                  {!isSelectedForBackfill && isSkipped && <span className="text-[8px] leading-none">⏭️</span>}
+                </button>
               );
             })}
           </div>
 
           {/* Calendar Helper Info */}
           <div className="mt-3 pt-2.5 border-t border-hairline/70 flex items-center justify-between text-[11px] text-charcoal flex-wrap gap-2">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-badge-success shrink-0" /> Completed
               </span>
@@ -627,8 +916,10 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" /> Skipped
               </span>
             </div>
-            <span className="text-stone">
-              💡 Activity history is read-only. Log check-ins and excuses from the daily dashboard.
+            <span className="text-charcoal/75">
+              {hasUsedBackfill
+                ? '🔒 1-time past entry backfill already used for this habit.'
+                : '💡 Missed past days? Use "Log Past (1×)" once via Security verification.'}
             </span>
           </div>
         </div>
@@ -795,6 +1086,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
       title={
         pendingSecurityAction?.type === 'delete'
           ? 'Confirm Habit Deletion'
+          : pendingSecurityAction?.type === 'backfill'
+          ? 'Authorize 1-Time Past Entry'
           : 'Authorize Habit Editing'
       }
       actionTitle={pendingSecurityAction?.title || ''}

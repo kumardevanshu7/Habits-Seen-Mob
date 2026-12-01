@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, Check, RotateCcw } from 'lucide-react';
+import { Play, Pause, Check, RotateCcw, Lock } from 'lucide-react';
 import clsx from 'clsx';
 import { TimerOperator } from '../../types/habit';
 
@@ -12,6 +12,7 @@ interface TimerTrackerControlProps {
   isLocked: boolean;
   compact?: boolean;
   onCommitSeconds: (seconds: number) => void;
+  onLockDay?: () => void;
   onLockedAttempt: () => void;
 }
 
@@ -35,22 +36,38 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
   isLocked,
   compact = false,
   onCommitSeconds,
+  onLockDay,
   onLockedAttempt,
 }) => {
   const canContinueAfterComplete = operator === 'AT_LEAST' || operator === 'ANY_VALUE';
+  const minCompletedFloor = !isCompleted
+    ? 0
+    : operator === 'ANY_VALUE'
+    ? 1
+    : operator === 'AT_LEAST'
+    ? Math.max(0, targetSeconds)
+    : 0;
+  const sliderMax = Math.max(
+    operator === 'ANY_VALUE' ? 3600 : Math.ceil(targetSeconds * 1.5),
+    targetSeconds + (targetSeconds >= 600 ? 600 : 60),
+    loggedSeconds,
+    60
+  );
+  const sliderStep = sliderMax <= 120 ? 5 : sliderMax <= 1200 ? 15 : 60;
   const [isRunning, setIsRunning] = useState(false);
   const [displaySeconds, setDisplaySeconds] = useState(loggedSeconds);
+  const [isSliding, setIsSliding] = useState(false);
   const baseSecondsRef = useRef(loggedSeconds);
   const startedAtRef = useRef<number | null>(null);
   const autoCompletedRef = useRef(false);
   const startedBelowTargetRef = useRef(false);
 
   useEffect(() => {
-    if (!isRunning) {
+    if (!isRunning && !isSliding) {
       baseSecondsRef.current = loggedSeconds;
       setDisplaySeconds(loggedSeconds);
     }
-  }, [loggedSeconds, isRunning]);
+  }, [loggedSeconds, isRunning, isSliding]);
 
   useEffect(() => {
     if (isLocked && isRunning) {
@@ -149,6 +166,38 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
     }
   };
 
+  const handleSliderChange = (rawVal: number) => {
+    if (isLocked) {
+      onLockedAttempt();
+      return;
+    }
+    if (isRunning) {
+      setIsRunning(false);
+      startedAtRef.current = null;
+    }
+    const clamped = Math.max(minCompletedFloor, Math.floor(rawVal));
+    setIsSliding(true);
+    baseSecondsRef.current = clamped;
+    setDisplaySeconds(clamped);
+  };
+
+  const handleSliderCommit = () => {
+    setIsSliding(false);
+    if (isLocked) return;
+    if (displaySeconds < minCompletedFloor) {
+      onLockedAttempt();
+      setDisplaySeconds(loggedSeconds);
+      return;
+    }
+    if (operator !== 'LESS_THAN' && displaySeconds !== loggedSeconds) {
+      onCommitSeconds(displaySeconds);
+    }
+  };
+
+  const stopCardGesture = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
   const quickMinutes = targetSeconds >= 600 ? 5 : 1;
   const showLockedCheckIcon = isCompleted && !canContinueAfterComplete;
 
@@ -192,7 +241,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               onClick={handleToggleRun}
               className={clsx(
                 'w-7 h-7 rounded-xl flex items-center justify-center transition-all shadow-2xs',
-                showLockedCheckIcon
+                isLocked || showLockedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
                   : isRunning
                   ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-90'
@@ -200,9 +249,11 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-90'
                   : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-90'
               )}
-              aria-label={showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
+              aria-label={isLocked ? 'Timer locked' : showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
             >
-              {showLockedCheckIcon ? (
+              {isLocked ? (
+                <Lock size={12} strokeWidth={2.5} />
+              ) : showLockedCheckIcon ? (
                 <Check size={13} strokeWidth={3} />
               ) : isRunning ? (
                 <Pause size={12} fill="currentColor" />
@@ -210,7 +261,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                 <Play size={12} fill="currentColor" className="ml-0.5" />
               )}
             </button>
-            {!isCompleted && !isLocked && (operator === 'LESS_THAN' || operator === 'ANY_VALUE') && (
+            {!isCompleted && !isLocked && (operator === 'LESS_THAN' || operator === 'ANY_VALUE' || displaySeconds !== loggedSeconds) && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -227,19 +278,57 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
             )}
           </div>
         </div>
+        {!isLocked && (
+          <div
+            className="mt-1.5 px-0.5"
+            onClick={stopCardGesture}
+            onMouseDown={stopCardGesture}
+            onTouchStart={stopCardGesture}
+            onPointerDown={stopCardGesture}
+          >
+            <input
+              type="range"
+              aria-label="Select timer duration"
+              min={minCompletedFloor}
+              max={sliderMax}
+              step={sliderStep}
+              value={Math.min(sliderMax, Math.max(minCompletedFloor, displaySeconds))}
+              onChange={(e) => handleSliderChange(Number(e.target.value))}
+              onMouseUp={handleSliderCommit}
+              onTouchEnd={handleSliderCommit}
+              onPointerUp={handleSliderCommit}
+              onKeyUp={handleSliderCommit}
+              className="w-full h-1.5 accent-indigo-600 cursor-pointer bg-zinc-200 rounded-lg"
+            />
+          </div>
+        )}
+        {canContinueAfterComplete && isCompleted && !isLocked && onLockDay && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsRunning(false);
+              onLockDay();
+            }}
+            className="mt-1.5 w-full py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-all active:scale-95 shadow-2xs"
+          >
+            <Lock size={10} />
+            <span>Complete & Lock</span>
+          </button>
+        )}
       </div>
     );
   }
 
   return (
-    <div className={containerClasses} onClick={(e) => e.stopPropagation()}>
+    <div className={clsx(containerClasses, 'space-y-2.5')} onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={handleToggleRun}
           className={clsx(
             'w-10 h-10 rounded-xl flex items-center justify-center transition-all shrink-0 shadow-xs',
-            showLockedCheckIcon
+            isLocked || showLockedCheckIcon
               ? 'bg-emerald-500 text-white cursor-default'
               : isRunning
               ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95'
@@ -247,9 +336,11 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
               : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95'
           )}
-          aria-label={showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
+          aria-label={isLocked ? 'Timer locked' : showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
         >
-          {showLockedCheckIcon ? (
+          {isLocked ? (
+            <Lock size={15} strokeWidth={2.5} />
+          ) : showLockedCheckIcon ? (
             <Check size={17} strokeWidth={3} />
           ) : isRunning ? (
             <Pause size={16} fill="currentColor" />
@@ -281,20 +372,24 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               'block text-[10px] font-medium leading-tight mt-0.5',
               operator === 'LESS_THAN' && displaySeconds >= targetSeconds
                 ? 'text-amber-700 font-semibold'
+                : isLocked && isCompleted
+                ? 'text-emerald-700 font-bold'
                 : isCompleted && canContinueAfterComplete
                 ? 'text-emerald-700 font-semibold'
                 : 'text-zinc-400'
             )}
           >
-            {operator === 'LESS_THAN' && displaySeconds >= targetSeconds
+            {isLocked && isCompleted
+              ? '🔒 Completed & Locked'
+              : operator === 'LESS_THAN' && displaySeconds >= targetSeconds
               ? `Exceeded < ${formatTimerClock(targetSeconds)} limit`
               : isCompleted && canContinueAfterComplete
-              ? 'Goal met! Play or +min to log extra time'
+              ? 'Goal met! Slide/add more or Complete to lock'
               : isCompleted
               ? 'Target duration completed'
               : isRunning
               ? 'Timer running live...'
-              : 'Tap play to track or add minutes'}
+              : 'Use slider, play, or +min to log time'}
           </span>
         </div>
 
@@ -308,7 +403,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               >
                 +{quickMinutes}m
               </button>
-              {operator === 'LESS_THAN' || (operator === 'ANY_VALUE' && !isCompleted) ? (
+              {operator === 'LESS_THAN' || (operator === 'ANY_VALUE' && !isCompleted) || displaySeconds !== loggedSeconds ? (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -339,6 +434,75 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
           )}
         </div>
       </div>
+
+      {/* Interactive Time Selection Slider */}
+      {!isLocked && (
+        <div
+          className="pt-1 space-y-1"
+          onClick={stopCardGesture}
+          onMouseDown={stopCardGesture}
+          onTouchStart={stopCardGesture}
+          onPointerDown={stopCardGesture}
+        >
+          <input
+            type="range"
+            aria-label="Select timer duration"
+            min={minCompletedFloor}
+            max={sliderMax}
+            step={sliderStep}
+            value={Math.min(sliderMax, Math.max(minCompletedFloor, displaySeconds))}
+            onChange={(e) => handleSliderChange(Number(e.target.value))}
+            onMouseUp={handleSliderCommit}
+            onTouchEnd={handleSliderCommit}
+            onPointerUp={handleSliderCommit}
+            onKeyUp={handleSliderCommit}
+            className="w-full h-2 accent-indigo-600 cursor-pointer bg-white/90 rounded-lg border border-zinc-200/70"
+          />
+          <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 px-0.5">
+            <span>{formatTimerClock(minCompletedFloor)}</span>
+            {operator !== 'ANY_VALUE' && targetSeconds > minCompletedFloor && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsRunning(false);
+                  startedAtRef.current = null;
+                  baseSecondsRef.current = targetSeconds;
+                  setDisplaySeconds(targetSeconds);
+                  if (operator !== 'LESS_THAN') {
+                    onCommitSeconds(targetSeconds);
+                  }
+                }}
+                className="font-bold text-indigo-600 hover:underline cursor-pointer"
+              >
+                Target: {formatTimerClock(targetSeconds)}
+              </button>
+            )}
+            <span>{formatTimerClock(sliderMax)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Complete & Lock Bar once target met */}
+      {canContinueAfterComplete && isCompleted && !isLocked && onLockDay && (
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-emerald-200/80">
+          <span className="text-[11px] font-medium text-emerald-800">
+            Session finished?
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsRunning(false);
+              onLockDay();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+          >
+            <Lock size={12} />
+            <span>Complete & Lock</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

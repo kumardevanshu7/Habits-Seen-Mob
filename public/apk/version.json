@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.5",
+  "versionCode": 6,
+  "versionName": "1.0.6",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Verified Native In-App APK Updater with cache-bypassed multi-source check, PackageManager archive verification, FileProvider install popup, and ON_RESUME permission resume.",
+  "notes": "Fixed modal mobile clipping, Goal Target leading zero clearing, Complete & Lock toggle for Numeric/Timer, Timer progress slider, 1-time Security-verified Past Entries calendar, Perfect Day toast auto-fade & offset, and Habit Break badge/timestamp UI.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-01T18:10:00.000Z"
+  "updatedAt": "2026-12-01T21:00:00.000Z"
 }

@@ -50,21 +50,19 @@ export const IconPicker: React.FC<IconPickerProps> = ({
   }, [activeCategory, searchQuery]);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 w-full min-w-0">
       {/* Top Header: Label & Selected Badge */}
-      <div className="flex items-center justify-between ml-1">
-        <label className="text-xs font-semibold uppercase tracking-wider text-charcoal">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
+        <label className="text-xs font-semibold uppercase tracking-wider text-charcoal leading-tight">
           {label}
         </label>
-        <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md flex items-center gap-1">
-            {currentOption ? currentOption.label : 'Custom'}
-          </span>
-        </div>
+        <span className="text-[11px] font-bold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/20 whitespace-nowrap truncate max-w-[200px]">
+          {currentOption ? currentOption.label : 'Custom'}
+        </span>
       </div>
 
-      {/* Category Filter Chips (Horizontally Scrollable) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 no-scrollbar scroll-smooth">
+      {/* Category Filter Chips (Clean Wrap — zero clipped labels) */}
+      <div className="flex flex-wrap items-center gap-1.5 w-full">
         {ICON_CATEGORIES.map((cat) => {
           const isActive = activeCategory === cat.id;
           return (
@@ -74,9 +72,9 @@ export const IconPicker: React.FC<IconPickerProps> = ({
               onClick={() => setActiveCategory(cat.id)}
               aria-pressed={isActive}
               className={clsx(
-                'px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all shrink-0 flex items-center gap-1 border',
+                'px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all shrink-0 flex items-center gap-1 border',
                 isActive
-                  ? 'bg-ink text-white border-ink shadow-2xs scale-[1.02]'
+                  ? 'bg-ink text-white border-ink shadow-2xs'
                   : 'bg-surface-bone text-charcoal border-hairline hover:bg-stone/20 hover:text-ink'
               )}
             >

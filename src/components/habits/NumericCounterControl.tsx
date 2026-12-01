@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Minus, Plus, Check } from 'lucide-react';
+import { Minus, Plus, Check, Lock } from 'lucide-react';
 import clsx from 'clsx';
 import { NumericOperator } from '../../types/habit';
 
@@ -13,6 +13,7 @@ interface NumericCounterControlProps {
   isLocked: boolean;
   compact?: boolean;
   onCommitValue: (nextValue: number) => void;
+  onLockDay?: () => void;
   onLockedAttempt: () => void;
 }
 
@@ -49,6 +50,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
   isLocked,
   compact = false,
   onCommitValue,
+  onLockDay,
   onLockedAttempt,
 }) => {
   const isLessThanMode = operator === 'LESS_THAN';
@@ -229,7 +231,9 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               onClick={(e) => handleAdjust(1, e)}
               className={clsx(
                 'w-7 h-7 rounded-xl flex items-center justify-center transition-all shrink-0 shadow-2xs',
-                showCompletedCheckIcon
+                isLocked
+                  ? 'bg-emerald-500 text-white cursor-default'
+                  : showCompletedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
                   : isCompleted
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-90'
@@ -237,10 +241,23 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               )}
               aria-label="Increase value"
             >
-              {showCompletedCheckIcon ? <Check size={13} strokeWidth={3} /> : <Plus size={12} strokeWidth={2.75} />}
+              {isLocked || showCompletedCheckIcon ? <Check size={13} strokeWidth={3} /> : <Plus size={12} strokeWidth={2.75} />}
             </button>
           )}
         </div>
+        {canExceedTarget && isCompleted && !isLocked && onLockDay && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onLockDay();
+            }}
+            className="mt-1.5 w-full py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-all active:scale-95 shadow-2xs"
+          >
+            <Lock size={10} />
+            <span>Complete & Lock</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -333,8 +350,14 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
                   : operator === 'EXACTLY' && activeDisplayValue > goal
                   ? `Over exact target (= ${goal}) · tap −`
                   : isCompleted && canExceedTarget
-                  ? 'Goal met! Tap + or number to log higher'
+                  ? 'Goal met! Add more or tap Complete to lock'
                   : 'Tap number to type · or use − / +'}
+              </span>
+            )}
+            {isLocked && isCompleted && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 mt-0.5">
+                <Lock size={10} />
+                <span>Completed & Locked</span>
               </span>
             )}
           </button>
@@ -373,7 +396,9 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               onClick={(e) => handleAdjust(1, e)}
               className={clsx(
                 'w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-xs',
-                showCompletedCheckIcon
+                isLocked
+                  ? 'bg-emerald-500 text-white cursor-default'
+                  : showCompletedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
                   : isCompleted
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
@@ -381,11 +406,31 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               )}
               aria-label="Increase numeric value"
             >
-              {showCompletedCheckIcon ? <Check size={17} strokeWidth={3} /> : <Plus size={17} strokeWidth={2.75} />}
+              {isLocked || showCompletedCheckIcon ? <Lock size={15} strokeWidth={2.5} /> : <Plus size={17} strokeWidth={2.75} />}
             </button>
           )}
         </div>
       </div>
+
+      {/* Explicit Complete & Lock Bar (AT_LEAST / ANY_VALUE after hitting goal) */}
+      {canExceedTarget && isCompleted && !isLocked && onLockDay && (
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-emerald-200/80">
+          <span className="text-[11px] font-medium text-emerald-800">
+            Finished adding extra?
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onLockDay();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+          >
+            <Lock size={12} />
+            <span>Complete & Lock</span>
+          </button>
+        </div>
+      )}
 
       {/* Quick Increment Chips for large goals (>= 20) */}
       {quickSteps.length > 0 && (

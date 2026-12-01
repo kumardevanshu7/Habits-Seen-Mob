@@ -462,7 +462,7 @@ export const HabitBreakHub: React.FC = () => {
         subtitle="Specify what you want to quit and launch your continuous abstinence chronometer"
         maxWidth="lg"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleCreate} className="space-y-4 w-full min-w-0">
           {/* LIVE 1:1 CARD PREVIEW */}
           <div className="p-3 bg-surface-bone rounded-2xl border border-hairline flex items-center gap-3">
             <div className="w-16 h-16 aspect-square rounded-2xl overflow-hidden relative shrink-0 shadow-2xs border border-hairline bg-surface-card">
@@ -530,18 +530,18 @@ export const HabitBreakHub: React.FC = () => {
           />
 
           {/* START DATE & CUSTOM TIME SELECTOR */}
-          <div className="p-4 sm:p-5 bg-surface-card rounded-2xl border border-hairline space-y-3.5">
+          <div className="p-3.5 sm:p-5 bg-surface-card rounded-2xl border border-hairline space-y-3.5 w-full min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-bold uppercase tracking-wider text-charcoal">
                   Start Date & Time
                 </label>
-                <p className="text-[11px] text-stone mt-0.5">
+                <p className="text-[11px] text-charcoal/75 mt-0.5">
                   Launch immediately or specify when your streak began
                 </p>
               </div>
 
-              <div className="flex items-center bg-surface-bone p-1 rounded-full border border-hairline self-start sm:self-auto shrink-0 gap-1">
+              <div className="grid grid-cols-2 sm:inline-flex items-center bg-surface-bone p-1 rounded-full border border-hairline w-full sm:w-auto shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -551,7 +551,7 @@ export const HabitBreakHub: React.FC = () => {
                     setStartMode('now');
                   }}
                   className={clsx(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap',
+                    'flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap',
                     startMode === 'now'
                       ? 'bg-ink text-white shadow-2xs'
                       : 'text-charcoal hover:text-ink'
@@ -564,7 +564,7 @@ export const HabitBreakHub: React.FC = () => {
                   type="button"
                   onClick={() => setStartMode('custom')}
                   className={clsx(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap',
+                    'flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap',
                     startMode === 'custom'
                       ? 'bg-primary text-white shadow-2xs'
                       : 'text-charcoal hover:text-ink'
@@ -577,13 +577,13 @@ export const HabitBreakHub: React.FC = () => {
             </div>
 
             {startMode === 'now' ? (
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-surface-bone/70 border border-hairline text-charcoal text-xs">
-                <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-surface-bone border border-hairline text-charcoal text-xs">
+                <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
                   <Zap size={14} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="font-semibold text-ink">Streak starts right now:</span>{' '}
-                  <span className="font-mono text-stone">
+                  <span className="font-mono font-bold text-ink/85">
                     {format(new Date(), 'h:mm a, d MMM yyyy')}
                   </span>
                 </div>
@@ -631,17 +631,17 @@ export const HabitBreakHub: React.FC = () => {
           </div>
 
           {/* VISUAL APPEARANCE: TEMPLATE JUNK PIC OR ICON */}
-          <div className="p-4 bg-surface-card rounded-2xl border border-hairline space-y-3">
+          <div className="p-3.5 sm:p-4 bg-surface-card rounded-2xl border border-hairline space-y-3 w-full min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <label className="text-xs font-bold uppercase tracking-wider text-charcoal flex items-center gap-1.5">
-                <Image size={14} className="text-primary" /> Visual Appearance
+                <Image size={14} className="text-primary shrink-0" /> Visual Appearance
               </label>
-              <div className="flex items-center bg-surface-bone p-1 rounded-full border border-hairline text-xs font-bold shrink-0 self-start sm:self-auto gap-1">
+              <div className="grid grid-cols-2 sm:inline-flex items-center bg-surface-bone p-1 rounded-full border border-hairline text-xs font-bold w-full sm:w-auto shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => setVisualMode('template')}
                   className={clsx(
-                    'px-3 py-1 rounded-full transition-all flex items-center gap-1 cursor-pointer',
+                    'px-3 py-1.5 rounded-full transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
                     visualMode === 'template'
                       ? 'bg-primary text-white shadow-2xs'
                       : 'text-charcoal hover:text-ink'
@@ -654,7 +654,7 @@ export const HabitBreakHub: React.FC = () => {
                   type="button"
                   onClick={() => setVisualMode('icon')}
                   className={clsx(
-                    'px-3 py-1 rounded-full transition-all flex items-center gap-1 cursor-pointer',
+                    'px-3 py-1.5 rounded-full transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap',
                     visualMode === 'icon'
                       ? 'bg-ink text-white shadow-2xs'
                       : 'text-charcoal hover:text-ink'
@@ -698,7 +698,7 @@ export const HabitBreakHub: React.FC = () => {
                 </div>
 
                 {/* CLEAR TEMPLATE CATEGORY FILTER PILLS */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <div className="flex flex-wrap items-center gap-1.5 w-full pb-0.5">
                   <button
                     type="button"
                     onClick={() => setSelectedTemplateCategory('all')}

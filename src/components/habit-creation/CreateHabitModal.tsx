@@ -86,7 +86,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
   // 1. Numeric Fields
   const [numericOp, setNumericOp] = useState<NumericOperator>('AT_LEAST');
-  const [numericGoal, setNumericGoal] = useState<number>(8);
+  const [numericGoalInput, setNumericGoalInput] = useState<string>('8');
   const [numericUnit, setNumericUnit] = useState('glasses');
 
   // 2. Timer Fields (00:00:00 Hours, Minutes, Seconds)
@@ -118,15 +118,16 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 2, 3, 4, 5]); // Mon-Fri default
   const [daysOfMonthStr, setDaysOfMonthStr] = useState<string>('1, 15, 30');
   const [daysOfYearStr, setDaysOfYearStr] = useState<string>('01-01, 12-25');
-  const [periodCount, setPeriodCount] = useState<number>(3);
+  const [periodCountInput, setPeriodCountInput] = useState<string>('3');
   const [periodType, setPeriodType] = useState<'WEEK' | 'MONTH' | 'YEAR'>('WEEK');
-  const [intervalDays, setIntervalDays] = useState<number>(2);
+  const [intervalDaysInput, setIntervalDaysInput] = useState<string>('2');
 
   // Schedule & Continuous Priority Number (0 to 100)
   const [startDate, setStartDate] = useState<string>(initialDate || selectedDate || getTodayKey());
   const [endDate, setEndDate] = useState<string>('');
   const [markInitialDateCompleted, setMarkInitialDateCompleted] = useState<boolean>(false);
-  const [priority, setPriority] = useState<number>(50); // Default 50 out of 100
+  const [priorityInput, setPriorityInput] = useState<string>('50'); // Default 50 out of 100
+  const priority = priorityInput === '' ? 0 : Math.min(100, Math.max(0, Number(priorityInput) || 0));
 
   // Error validation & loading
   const [nameError, setNameError] = useState('');
@@ -144,11 +145,11 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       // 1. Numeric
       if (habitToEdit.config?.numeric) {
         setNumericOp(habitToEdit.config.numeric.operator || 'AT_LEAST');
-        setNumericGoal(habitToEdit.config.numeric.goal ?? 8);
+        setNumericGoalInput(String(habitToEdit.config.numeric.goal ?? 8));
         setNumericUnit(habitToEdit.config.numeric.unit || 'glasses');
       } else {
         setNumericOp('AT_LEAST');
-        setNumericGoal(8);
+        setNumericGoalInput('8');
         setNumericUnit('glasses');
       }
 
@@ -192,17 +193,17 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setDaysOfWeek(habitToEdit.frequency?.daysOfWeek || [1, 2, 3, 4, 5]);
       setDaysOfMonthStr(habitToEdit.frequency?.daysOfMonth?.join(', ') || '1, 15, 30');
       setDaysOfYearStr(habitToEdit.frequency?.daysOfYear?.join(', ') || '01-01, 12-25');
-      setPeriodCount(habitToEdit.frequency?.daysPerPeriod?.targetCount || 3);
+      setPeriodCountInput(String(habitToEdit.frequency?.daysPerPeriod?.targetCount || 3));
       setPeriodType(habitToEdit.frequency?.daysPerPeriod?.period || 'WEEK');
-      setIntervalDays(habitToEdit.frequency?.repeatEveryDays || 2);
+      setIntervalDaysInput(String(habitToEdit.frequency?.repeatEveryDays || 2));
 
       // Schedule & Priority
       setStartDate(habitToEdit.schedule?.startDate || getTodayKey());
       setEndDate(habitToEdit.schedule?.endDate || '');
-      setPriority(
+      setPriorityInput(
         typeof habitToEdit.schedule?.priority === 'number'
-          ? habitToEdit.schedule.priority
-          : 50
+          ? String(habitToEdit.schedule.priority)
+          : '50'
       );
       setNameError('');
       setWizardStep(2); // Start directly at habit details when editing
@@ -212,7 +213,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setDescription('');
       setType('YES_NO');
       setNumericOp('AT_LEAST');
-      setNumericGoal(8);
+      setNumericGoalInput('8');
       setNumericUnit('glasses');
       setTimerOp('AT_LEAST');
       setTimerHours('00');
@@ -230,15 +231,15 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setDaysOfWeek([1, 2, 3, 4, 5]);
       setDaysOfMonthStr('1, 15, 30');
       setDaysOfYearStr('01-01, 12-25');
-      setPeriodCount(3);
+      setPeriodCountInput('3');
       setPeriodType('WEEK');
-      setIntervalDays(2);
+      setIntervalDaysInput('2');
       const initialStartDate = initialDate || selectedDate || getTodayKey();
       setStartDate(initialStartDate);
       setEndDate('');
       setMarkInitialDateCompleted(false);
       setNewItemText('');
-      setPriority(50);
+      setPriorityInput('50');
       setNameError('');
       setWizardStep(1); // Start at category when creating new habit
     }
@@ -377,6 +378,14 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setNameError('Please enter a habit name');
       return;
     }
+    if (type === 'NUMERIC') {
+      const parsedGoal = parseFloat(numericGoalInput);
+      if (!numericGoalInput.trim() || !Number.isFinite(parsedGoal) || parsedGoal <= 0) {
+        setWizardStep(2);
+        setNameError('Please enter a goal target greater than 0');
+        return;
+      }
+    }
     if (endDate && startDate && endDate < startDate) {
       setWizardStep(2);
       setNameError('End date cannot be earlier than start date');
@@ -390,9 +399,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       // 1. Cleanly construct config without any undefined fields
       const config: HabitConfig = {};
       if (type === 'NUMERIC') {
+        const parsedGoal = parseFloat(numericGoalInput);
         config.numeric = {
           operator: numericOp,
-          goal: Number(numericGoal) || 1,
+          goal: Number.isFinite(parsedGoal) && parsedGoal > 0 ? parsedGoal : 1,
           unit: numericUnit.trim() || 'units',
           suffix: 'a day',
         };
@@ -434,18 +444,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           .map((s) => s.trim())
           .filter((s) => s.length > 0);
       } else if (frequencyType === 'DAYS_PER_PERIOD') {
+        const parsedPeriodCount = parseInt(periodCountInput, 10);
         frequency.daysPerPeriod = {
-          targetCount: Number(periodCount) || 1,
+          targetCount: Number.isFinite(parsedPeriodCount) && parsedPeriodCount >= 1 ? parsedPeriodCount : 1,
           period: periodType,
         };
       } else if (frequencyType === 'INTERVAL_REPEAT') {
-        frequency.repeatEveryDays = Number(intervalDays) || 1;
+        const parsedInterval = parseInt(intervalDaysInput, 10);
+        frequency.repeatEveryDays = Number.isFinite(parsedInterval) && parsedInterval >= 1 ? parsedInterval : 1;
       }
 
       // 3. Cleanly construct schedule with priority number (0 to 100)
       const schedule: HabitSchedule = {
         totalDays: totalDays > 0 ? totalDays : 0,
-        priority: Math.min(100, Math.max(0, Number(priority) || 50)),
+        priority: Math.min(100, Math.max(0, Number(priority) || 0)),
       };
       if (startDate) {
         schedule.startDate = startDate;
@@ -480,7 +492,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           const targetDateKey = startDate || selectedDate || getTodayKey();
           await logHabit(createdHabit.id, targetDateKey, {
             valueYesNo: true,
-            valueNumeric: type === 'NUMERIC' ? (Number(numericGoal) || 1) : undefined,
+            valueNumeric: type === 'NUMERIC' ? (parseFloat(numericGoalInput) || 1) : undefined,
             valueTimerSeconds:
               type === 'TIMER'
                 ? parseHMSToSeconds(
@@ -545,7 +557,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         maxWidth="xl"
         isBusy={isSubmitting}
       >
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-5 w-full min-w-0">
           {/* 3-STEP WIZARD PROGRESS BAR (CLEAN, NO DUPLICATE NUMBERS) */}
           <div className="flex items-center gap-2 p-1 bg-surface-bone rounded-2xl border border-hairline">
             <button
@@ -751,13 +763,13 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           {/* STEP 2: HABIT TYPE & CONFIGURATION */}
           {/* ============================================================ */}
           {wizardStep === 2 && (
-            <div className="space-y-4 animate-in fade-in duration-200">
+            <div className="space-y-4 w-full min-w-0 animate-in fade-in duration-200">
               {/* HABIT MODE SELECTOR: NORMAL HABIT VS DIVIDED HABIT (50/50 OR 3-6 CHUNKS) */}
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-1">
+              <div className="w-full min-w-0">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-0.5">
                   Choose Habit Mode
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2 sm:gap-2.5 w-full">
                   <button
                     type="button"
                     onClick={() => {
@@ -765,7 +777,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       if (nameError) setNameError('');
                     }}
                     className={clsx(
-                      'p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2.5 cursor-pointer',
+                      'p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2 sm:gap-2.5 cursor-pointer min-w-0',
                       type !== 'PAIR' && type !== 'CHECKLIST'
                         ? 'border-primary bg-primary/10 text-ink ring-2 ring-primary/25 shadow-xs'
                         : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
@@ -773,20 +785,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   >
                     <div
                       className={clsx(
-                        'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+                        'w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
                         type !== 'PAIR' && type !== 'CHECKLIST'
                           ? 'bg-primary text-white'
                           : 'bg-surface-bone text-charcoal'
                       )}
                     >
-                      <ToggleLeft size={18} />
+                      <ToggleLeft size={16} />
                     </div>
-                    <div className="min-w-0">
-                      <span className="block text-xs sm:text-sm font-bold text-ink">
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-xs sm:text-sm font-bold text-ink leading-tight">
                         Normal Habit
                       </span>
-                      <span className="block text-[11px] text-charcoal/80 leading-snug mt-0.5">
-                        1 task (Yes/No, Numeric, Timer)
+                      <span className="block text-[10px] sm:text-[11px] text-charcoal/80 leading-snug mt-0.5">
+                        Single goal (Yes/No, Count, Timer)
                       </span>
                     </div>
                   </button>
@@ -800,7 +812,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       if (nameError) setNameError('');
                     }}
                     className={clsx(
-                      'p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2.5 cursor-pointer',
+                      'p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2 sm:gap-2.5 cursor-pointer min-w-0',
                       type === 'PAIR' || type === 'CHECKLIST'
                         ? 'border-purple-600 bg-purple-50 text-ink ring-2 ring-purple-500/25 shadow-xs'
                         : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
@@ -808,20 +820,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   >
                     <div
                       className={clsx(
-                        'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+                        'w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
                         type === 'PAIR' || type === 'CHECKLIST'
                           ? 'bg-purple-600 text-white'
                           : 'bg-surface-bone text-charcoal'
                       )}
                     >
-                      <Link2 size={18} />
+                      <Link2 size={16} />
                     </div>
-                    <div className="min-w-0">
-                      <span className="block text-xs sm:text-sm font-bold text-ink">
-                        Pair Habit
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-xs sm:text-sm font-bold text-ink leading-tight">
+                        Pair / Split
                       </span>
-                      <span className="block text-[11px] text-charcoal/80 leading-snug mt-0.5">
-                        2 (50/50) ya 3, 4, 5, 6 parts
+                      <span className="block text-[10px] sm:text-[11px] text-charcoal/80 leading-snug mt-0.5">
+                        2 (50/50) or 3–6 parts
                       </span>
                     </div>
                   </button>
@@ -830,58 +842,58 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
               {/* NORMAL HABIT TARGET TYPE (YES/NO, NUMERIC, TIMER) */}
               {type !== 'PAIR' && type !== 'CHECKLIST' && (
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-1">
+                <div className="w-full min-w-0">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-0.5">
                     Habit Type
                   </label>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-2.5 w-full">
                     <button
                       type="button"
                       onClick={() => setType('YES_NO')}
                       className={clsx(
-                        'flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center gap-1.5',
+                        'flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border-2 transition-all text-center gap-1 min-w-0',
                         type === 'YES_NO'
                           ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/30 shadow-xs font-bold'
                           : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
                       )}
                     >
-                      <ToggleLeft size={22} />
-                      <span className="text-xs font-semibold">Yes or No</span>
+                      <ToggleLeft size={20} />
+                      <span className="text-[11px] sm:text-xs font-semibold leading-tight">Yes or No</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setType('NUMERIC')}
                       className={clsx(
-                        'flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center gap-1.5',
+                        'flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border-2 transition-all text-center gap-1 min-w-0',
                         type === 'NUMERIC'
                           ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/30 shadow-xs font-bold'
                           : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
                       )}
                     >
-                      <Hash size={22} />
-                      <span className="text-xs font-semibold">Numeric Goal</span>
+                      <Hash size={20} />
+                      <span className="text-[11px] sm:text-xs font-semibold leading-tight">Numeric</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setType('TIMER')}
                       className={clsx(
-                        'flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all text-center gap-1.5',
+                        'flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border-2 transition-all text-center gap-1 min-w-0',
                         type === 'TIMER'
                           ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/30 shadow-xs font-bold'
                           : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
                       )}
                     >
-                      <Clock size={22} />
-                      <span className="text-xs font-semibold">Timer Duration</span>
+                      <Clock size={20} />
+                      <span className="text-[11px] sm:text-xs font-semibold leading-tight">Timer</span>
                     </button>
                   </div>
                 </div>
               )}
 
               {/* HABIT NAME & INPUTS */}
-              <div className="space-y-4 p-4 bg-surface-card rounded-2xl border border-hairline shadow-2xs">
+              <div className="space-y-4 p-3.5 sm:p-4 bg-surface-card rounded-2xl border border-hairline shadow-2xs w-full min-w-0">
                 {/* DIVIDED HABIT CHUNK COUNT SELECTOR (2 = 50/50 PAIR, OR 3, 4, 5, 6 CHUNKS) */}
                 {(type === 'PAIR' || type === 'CHECKLIST') && (
                   <div className="p-3 rounded-2xl bg-purple-50/70 border border-purple-200/80 space-y-2.5">
@@ -1007,27 +1019,35 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
                       <Input
                         label="Goal Target"
-                        type="number"
-                        min={1}
-                        value={numericGoal}
-                        onChange={(e) => setNumericGoal(Number(e.target.value))}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="e.g. 8"
+                        value={numericGoalInput}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9.]/g, '');
+                          const parts = raw.split('.');
+                          const normalized =
+                            parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                          setNumericGoalInput(normalized);
+                          if (nameError) setNameError('');
+                        }}
                         required
                       />
 
-                      <div>
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5 ml-1">
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5 ml-0.5">
                           Unit & Frequency
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <input
                             type="text"
                             placeholder="glasses / pages / km"
                             value={numericUnit}
                             onChange={(e) => setNumericUnit(e.target.value)}
-                            className="w-full bg-surface-card text-ink text-sm px-4 py-2.5 h-11 rounded-full border border-hairline focus:outline-none focus:ring-2 focus:ring-primary"
+                            className="flex-1 min-w-0 w-full bg-surface-card text-ink text-sm px-4 py-2.5 h-11 rounded-full border border-hairline focus:outline-none focus:ring-2 focus:ring-primary"
                             required
                           />
-                          <span className="text-xs font-bold uppercase text-primary whitespace-nowrap bg-primary/10 px-3.5 py-2.5 rounded-full border border-primary/20">
+                          <span className="text-xs font-bold uppercase text-primary whitespace-nowrap bg-primary/10 px-3 py-2.5 rounded-full border border-primary/20 shrink-0">
                             a day
                           </span>
                         </div>
@@ -1038,7 +1058,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
                 {/* 2. TIMER TYPE CONFIG (00:00:00 HH:MM:SS DURATION) */}
                 {type === 'TIMER' && (
-                  <div className="pt-2 border-t border-hairline space-y-3.5">
+                  <div className="pt-2 border-t border-hairline space-y-3.5 w-full min-w-0">
                     <CustomSelect<TimerOperator>
                       label="Evaluation Rule"
                       value={timerOp}
@@ -1050,21 +1070,21 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       onChange={(val) => setTimerOp(val)}
                     />
 
-                    <div>
-                      <div className="flex items-center justify-between mb-2 ml-1">
+                    <div className="w-full min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2 ml-0.5">
                         <label className="text-xs font-semibold uppercase tracking-wider text-charcoal">
-                          Target Timer Duration (00:00:00)
+                          Target Duration (HH:MM:SS)
                         </label>
-                        <span className="font-mono text-xs font-extrabold text-primary bg-primary/10 px-3 py-0.5 rounded-full border border-primary/20">
+                        <span className="font-mono text-xs font-extrabold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full border border-primary/20 shrink-0">
                           Target: {formattedTimerPreview}
                         </span>
                       </div>
 
                       {/* 3 Coordinated HH : MM : SS Inputs */}
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="p-3 bg-surface-bone rounded-2xl border border-hairline text-center">
+                      <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full">
+                        <div className="p-2.5 sm:p-3 bg-surface-bone rounded-2xl border border-hairline text-center min-w-0">
                           <span className="text-[10px] font-bold text-charcoal uppercase block mb-1">
-                            Hours (HH)
+                            Hours
                           </span>
                           <input
                             type="text"
@@ -1085,13 +1105,13 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                               setTimerHours(String(Math.max(0, num)).padStart(2, '0'));
                             }}
                             placeholder="00"
-                            className="w-full text-center font-mono font-bold text-xl py-1 bg-transparent text-ink focus:outline-none"
+                            className="w-full text-center font-mono font-bold text-lg sm:text-xl py-1 bg-transparent text-ink focus:outline-none"
                           />
                         </div>
 
-                        <div className="p-3 bg-surface-bone rounded-2xl border border-hairline text-center">
+                        <div className="p-2.5 sm:p-3 bg-surface-bone rounded-2xl border border-hairline text-center min-w-0">
                           <span className="text-[10px] font-bold text-charcoal uppercase block mb-1">
-                            Minutes (MM)
+                            Minutes
                           </span>
                           <input
                             type="text"
@@ -1114,13 +1134,13 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                               );
                             }}
                             placeholder="25"
-                            className="w-full text-center font-mono font-bold text-xl py-1 bg-transparent text-ink focus:outline-none"
+                            className="w-full text-center font-mono font-bold text-lg sm:text-xl py-1 bg-transparent text-ink focus:outline-none"
                           />
                         </div>
 
-                        <div className="p-3 bg-surface-bone rounded-2xl border border-hairline text-center">
+                        <div className="p-2.5 sm:p-3 bg-surface-bone rounded-2xl border border-hairline text-center min-w-0">
                           <span className="text-[10px] font-bold text-charcoal uppercase block mb-1">
-                            Seconds (SS)
+                            Seconds
                           </span>
                           <input
                             type="text"
@@ -1143,37 +1163,38 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                               );
                             }}
                             placeholder="00"
-                            className="w-full text-center font-mono font-bold text-xl py-1 bg-transparent text-ink focus:outline-none"
+                            className="w-full text-center font-mono font-bold text-lg sm:text-xl py-1 bg-transparent text-ink focus:outline-none"
                           />
                         </div>
                       </div>
 
-                      {/* Quick Presets */}
-                      <div className="flex items-center gap-2 pt-2.5">
-                        <span className="text-[11px] font-semibold text-charcoal">
+                      {/* Quick Presets (Wrapped cleanly for narrow mobile widths) */}
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-2.5 w-full">
+                        <span className="text-[11px] font-semibold text-charcoal mr-0.5">
                           Quick Presets:
                         </span>
                         {[
-                          { label: '15m (00:15:00)', h: 0, m: 15, s: 0 },
-                          { label: '25m (00:25:00)', h: 0, m: 25, s: 0 },
-                          { label: '45m (00:45:00)', h: 0, m: 45, s: 0 },
-                          { label: '1h (01:00:00)', h: 1, m: 0, s: 0 },
-                          { label: '2h (02:00:00)', h: 2, m: 0, s: 0 },
+                          { label: '15m', full: '00:15:00', h: 0, m: 15, s: 0 },
+                          { label: '25m', full: '00:25:00', h: 0, m: 25, s: 0 },
+                          { label: '45m', full: '00:45:00', h: 0, m: 45, s: 0 },
+                          { label: '1h', full: '01:00:00', h: 1, m: 0, s: 0 },
+                          { label: '2h', full: '02:00:00', h: 2, m: 0, s: 0 },
                         ].map((preset) => (
                           <button
                             type="button"
                             key={preset.label}
+                            title={preset.full}
                             onClick={() => {
                               setTimerHours(String(preset.h).padStart(2, '0'));
                               setTimerMinutes(String(preset.m).padStart(2, '0'));
                               setTimerSecs(String(preset.s).padStart(2, '0'));
                             }}
                             className={clsx(
-                              'px-2.5 py-1 text-xs font-mono font-bold rounded-full border transition-all',
+                              'px-2.5 py-1 text-xs font-mono font-bold rounded-full border transition-all whitespace-nowrap',
                               Number(timerHours) === preset.h &&
                                 Number(timerMinutes) === preset.m &&
                                 Number(timerSecs) === preset.s
-                                ? 'bg-ink text-white border-ink'
+                                ? 'bg-ink text-white border-ink shadow-2xs'
                                 : 'bg-surface-bone text-charcoal hover:text-ink border-hairline hover:bg-stone/20'
                             )}
                           >
@@ -1516,10 +1537,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <Input
                       label="Target Days"
-                      type="number"
-                      min={1}
-                      value={periodCount}
-                      onChange={(e) => setPeriodCount(Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      value={periodCountInput}
+                      onChange={(e) => setPeriodCountInput(e.target.value.replace(/\D/g, ''))}
                     />
                     <CustomSelect<'WEEK' | 'MONTH' | 'YEAR'>
                       label="Period"
@@ -1537,10 +1558,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                 {frequencyType === 'INTERVAL_REPEAT' && (
                   <Input
                     label="Repeat Interval (Days)"
-                    type="number"
-                    min={1}
-                    value={intervalDays}
-                    onChange={(e) => setIntervalDays(Number(e.target.value))}
+                    type="text"
+                    inputMode="numeric"
+                    value={intervalDaysInput}
+                    onChange={(e) => setIntervalDaysInput(e.target.value.replace(/\D/g, ''))}
                   />
                 )}
               </div>
@@ -1642,21 +1663,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     type="text"
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    value={priority}
-                    onFocus={(e) => e.target.select()}
+                    value={priorityInput}
                     onChange={(e) => {
                       const cleaned = e.target.value.replace(/[^0-9]/g, '');
                       if (!cleaned) {
-                        setPriority(0);
+                        setPriorityInput('');
                         return;
                       }
                       const num = parseInt(cleaned, 10);
-                      setPriority(Math.min(100, Math.max(0, isNaN(num) ? 0 : num)));
+                      setPriorityInput(String(Math.min(100, Math.max(0, isNaN(num) ? 0 : num))));
                     }}
                     onBlur={() => {
-                      setPriority((prev) => Number(prev) || 0);
+                      setPriorityInput((prev) => (prev === '' ? '0' : String(Math.min(100, Math.max(0, Number(prev) || 0)))));
                     }}
-                    className="w-20 text-center font-mono font-extrabold text-lg py-2 rounded-xl border-2 border-hairline bg-surface-bone text-ink focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    className="w-20 text-center font-mono font-extrabold text-lg py-2 rounded-xl border-2 border-hairline bg-surface-bone text-ink focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shrink-0"
                   />
 
                   <input
@@ -1665,13 +1685,13 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     max={100}
                     step={1}
                     value={priority}
-                    onChange={(e) => setPriority(Number(e.target.value))}
-                    className="flex-1 accent-primary h-2 cursor-pointer bg-stone/20 rounded-lg"
+                    onChange={(e) => setPriorityInput(String(Number(e.target.value)))}
+                    className="flex-1 min-w-0 accent-primary h-2 cursor-pointer bg-stone/20 rounded-lg"
                   />
                 </div>
 
                 {/* Pure Numeric Preset Pills (Strictly numbers, no enum words!) */}
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1">
                   <span className="text-[11px] font-semibold text-charcoal">
                     Quick Presets:
                   </span>
@@ -1679,7 +1699,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     <button
                       type="button"
                       key={presetNum}
-                      onClick={() => setPriority(presetNum)}
+                      onClick={() => setPriorityInput(String(presetNum))}
                       className={clsx(
                         'px-3 py-1 rounded-full text-xs font-mono font-bold border transition-all',
                         priority === presetNum

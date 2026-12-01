@@ -58,6 +58,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   const todayKey = useTodayKey();
   const isFutureDate = dateKey > todayKey;
+  const isManualLocked = Boolean(dayLog?.isManualLocked);
   const isDateLocked = isFutureDate;
 
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
@@ -127,6 +128,11 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     timerOperator === 'AT_LEAST' || timerOperator === 'ANY_VALUE';
   const [currentTimerSecs, setCurrentTimerSecs] = useState<number>(dayLog?.valueTimerSeconds ?? 0);
 
+  const isNumericLocked =
+    isDateLocked || isManualLocked || (isCompleted && !canModifyNumericAfterComplete);
+  const isTimerLocked =
+    isDateLocked || isManualLocked || (isCompleted && !canModifyTimerAfterComplete);
+
   useEffect(() => {
     if (dayLog) {
       setCurrentNum(typeof dayLog.valueNumeric === 'number' ? dayLog.valueNumeric : 0);
@@ -140,6 +146,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const handleLockedAttempt = () => {
     if (isDateLocked) {
       showLockedNotice();
+    } else if (isManualLocked) {
+      showCompletedLockedNotice('🔒 Completed & locked — cannot change anymore!');
     } else if (isCompleted) {
       if (habit.type === 'NUMERIC' && numericOperator === 'AT_LEAST') {
         showCompletedLockedNotice(`🔒 Minimum goal (${numericGoal}) completed — cannot go below it!`);
@@ -155,9 +163,18 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     }
   };
 
+  const handleLockDay = () => {
+    if (isDateLocked || isManualLocked) {
+      handleLockedAttempt();
+      return;
+    }
+    logHabit(habit.id, dateKey, { lockDay: true });
+    showCompletedLockedNotice('🔒 Completed & locked for today!');
+  };
+
   const handleCommitNumeric = (nextValue: number) => {
-    if (isDateLocked) {
-      showLockedNotice();
+    if (isDateLocked || isManualLocked) {
+      handleLockedAttempt();
       return;
     }
     const cleanVal = Math.max(0, nextValue);
@@ -188,8 +205,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   };
 
   const handleCommitTimer = (nextSeconds: number) => {
-    if (isDateLocked) {
-      showLockedNotice();
+    if (isDateLocked || isManualLocked) {
+      handleLockedAttempt();
       return;
     }
     const cleanSecs = Math.max(0, Math.floor(nextSeconds));
@@ -509,9 +526,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     unit={numericUnit}
                     operator={numericOperator}
                     isCompleted={isCompleted}
-                    isLocked={isDateLocked || (isCompleted && !canModifyNumericAfterComplete)}
+                    isLocked={isNumericLocked}
                     compact
                     onCommitValue={handleCommitNumeric}
+                    onLockDay={handleLockDay}
                     onLockedAttempt={handleLockedAttempt}
                   />
                 </div>
@@ -525,9 +543,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     targetSeconds={targetSeconds}
                     operator={timerOperator}
                     isCompleted={isCompleted}
-                    isLocked={isDateLocked || (isCompleted && !canModifyTimerAfterComplete)}
+                    isLocked={isTimerLocked}
                     compact
                     onCommitSeconds={handleCommitTimer}
+                    onLockDay={handleLockDay}
                     onLockedAttempt={handleLockedAttempt}
                   />
                 </div>
@@ -781,8 +800,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   unit={numericUnit}
                   operator={numericOperator}
                   isCompleted={isCompleted}
-                  isLocked={isDateLocked || (isCompleted && !canModifyNumericAfterComplete)}
+                  isLocked={isNumericLocked}
                   onCommitValue={handleCommitNumeric}
+                  onLockDay={handleLockDay}
                   onLockedAttempt={handleLockedAttempt}
                 />
               </div>
@@ -797,8 +817,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   targetSeconds={targetSeconds}
                   operator={timerOperator}
                   isCompleted={isCompleted}
-                  isLocked={isDateLocked || (isCompleted && !canModifyTimerAfterComplete)}
+                  isLocked={isTimerLocked}
                   onCommitSeconds={handleCommitTimer}
+                  onLockDay={handleLockDay}
                   onLockedAttempt={handleLockedAttempt}
                 />
               </div>
