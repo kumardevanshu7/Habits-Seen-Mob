@@ -217,6 +217,7 @@ export interface UserProfile {
   relationStatus: 'single' | 'in_relationship' | 'married' | 'prefer_not_to_say';
   gender: 'male' | 'female' | 'non_binary' | 'other';
   isOnboarded: boolean;
+  lastFactoryResetAt?: string; // ISO timestamp of latest factory reset
   security?: UserSecurityConfig;
   suddenDeathHistory?: SuddenDeathRecord[];
   gamification: {

@@ -55,9 +55,13 @@ export function evaluateHabitSuccess(
 
       let ratio = 0;
       if (op === 'LESS_THAN') {
-        ratio = goal > 0 ? Math.min(1, Math.max(0, 1 - current / goal)) : current < goal ? 1 : 0;
+        ratio = ok ? 1 : goal > 0 ? Math.max(0, 1 - current / goal) : 0;
+      } else if (op === 'EXACTLY') {
+        if (ok) ratio = 1;
+        else if (current > goal && goal > 0) ratio = Math.min(0.95, goal / current);
+        else ratio = goal > 0 ? Math.min(0.99, Math.max(0, current / goal)) : 0;
       } else {
-        ratio = goal > 0 ? Math.min(1, Math.max(0, current / goal)) : ok ? 1 : 0;
+        ratio = ok ? 1 : goal > 0 ? Math.min(1, Math.max(0, current / goal)) : 0;
       }
 
       return {
@@ -83,9 +87,9 @@ export function evaluateHabitSuccess(
 
       let ratio = 0;
       if (op === 'LESS_THAN') {
-        ratio = target > 0 ? Math.min(1, Math.max(0, 1 - current / target)) : current < target ? 1 : 0;
+        ratio = ok ? 1 : target > 0 ? Math.max(0, 1 - current / target) : 0;
       } else {
-        ratio = target > 0 ? Math.min(1, Math.max(0, current / target)) : ok ? 1 : 0;
+        ratio = ok ? 1 : target > 0 ? Math.min(1, Math.max(0, current / target)) : 0;
       }
 
       return {

@@ -63,8 +63,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onOpenAchievements,
   onOpenBrandLegal,
 }) => {
-  const { user, currentUser, habits, setSecurityQuestion, resetEntireAccount } =
-    useAppStore();
+  const {
+    user,
+    currentUser,
+    habits,
+    setSecurityQuestion,
+    resetEntireAccount,
+    clearSuddenDeathHistory,
+  } = useAppStore();
+
+  const [isClearingSuddenDeath, setIsClearingSuddenDeath] = useState(false);
 
   const [isEditingSecurity, setIsEditingSecurity] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState(PRESET_QUESTIONS[0]);
@@ -196,9 +204,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   const handleExecuteReset = async () => {
-    await resetEntireAccount();
-    setIsConfirmResetOpen(false);
-    onClose();
+    try {
+      await resetEntireAccount();
+      setIsConfirmResetOpen(false);
+      onClose();
+    } catch (err) {
+      console.error('Failed to reset account cleanly:', err);
+    }
+  };
+
+  const handleClearSuddenDeath = async () => {
+    if (isClearingSuddenDeath) return;
+    setIsClearingSuddenDeath(true);
+    try {
+      await clearSuddenDeathHistory();
+    } catch (err) {
+      console.error('Failed to clear sudden death history:', err);
+    } finally {
+      setIsClearingSuddenDeath(false);
+    }
   };
 
   const hearts = user.gamification?.hearts ?? 5;
@@ -548,24 +572,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* SUDDEN DEATH HISTORY LOG */}
           <div className="p-4 bg-surface-card border border-rose-200/80 rounded-2xl shadow-2xs space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                   <Skull size={18} />
                 </div>
-                <div>
-                  <h4 className="font-display font-bold text-sm text-ink">
+                <div className="min-w-0">
+                  <h4 className="font-display font-bold text-sm text-ink truncate">
                     Sudden Death History
                   </h4>
-                  <p className="text-[11px] text-mute">
+                  <p className="text-[11px] text-mute leading-snug">
                     Past 0-Vitality purges, reasons &amp; wiped habits
                   </p>
                 </div>
               </div>
 
-              <span className="font-mono text-[11px] font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 shrink-0">
-                {(user.suddenDeathHistory || []).length} events
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="font-mono text-[11px] font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 whitespace-nowrap">
+                  {(user.suddenDeathHistory || []).length}{' '}
+                  {(user.suddenDeathHistory || []).length === 1 ? 'event' : 'events'}
+                </span>
+                {(user.suddenDeathHistory || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearSuddenDeath}
+                    disabled={isClearingSuddenDeath}
+                    className="text-[11px] font-bold text-rose-700 hover:text-rose-900 bg-white hover:bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200 whitespace-nowrap transition-colors disabled:opacity-50"
+                    title="Clear past Sudden Death log entries"
+                  >
+                    {isClearingSuddenDeath ? 'Clearing...' : 'Clear'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {!user.suddenDeathHistory || user.suddenDeathHistory.length === 0 ? (
@@ -632,27 +670,29 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* APP VERSION & IN-APP UPDATE CENTER (GITHUB RELEASES & LIVE OTA) */}
           <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <ArrowUpCircle size={18} />
                 </div>
-                <div>
-                  <h4 className="font-display font-bold text-sm text-ink flex items-center gap-1.5">
-                    <span>App Updates</span>
+                <div className="min-w-0">
+                  <h4 className="font-display font-bold text-sm text-ink whitespace-nowrap">
+                    App Updates
+                  </h4>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <span className="text-[11px] text-mute whitespace-nowrap">
+                      Live OTA &amp; Releases
+                    </span>
                     {diagnostics?.engine === 'direct' && (
-                      <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">
                         Direct OTA
                       </span>
                     )}
-                  </h4>
-                  <p className="text-[11px] text-mute">
-                    Live OTA & GitHub Releases
-                  </p>
+                  </div>
                 </div>
               </div>
 
-              <span className="font-mono text-[11px] font-bold text-charcoal bg-surface-bone px-2.5 py-1 rounded-full border border-hairline shrink-0">
+              <span className="font-mono text-[11px] font-bold text-charcoal bg-surface-bone px-2.5 py-1 rounded-full border border-hairline whitespace-nowrap shrink-0">
                 v{CURRENT_APP_VERSION} • {CURRENT_BUILD_COMMIT}
               </span>
             </div>

@@ -67,8 +67,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     setTimeout(() => setLockedNotice(null), 3500);
   };
 
-  const showCompletedLockedNotice = () => {
-    setLockedNotice(`🔒 Completed task is locked — cannot be unchecked!`);
+  const showCompletedLockedNotice = (customMsg?: string) => {
+    setLockedNotice(customMsg || `🔒 Completed task is locked — cannot be unchecked!`);
     setTimeout(() => setLockedNotice(null), 3000);
   };
 
@@ -117,10 +117,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const numericGoal = habit.config.numeric?.goal ?? 1;
   const numericUnit = habit.config.numeric?.unit || '';
   const numericOperator = habit.config.numeric?.operator || 'AT_LEAST';
+  const canModifyNumericAfterComplete =
+    numericOperator === 'AT_LEAST' || numericOperator === 'ANY_VALUE';
 
   // State for Timer Logging
   const targetSeconds = habit.config.timer?.targetSeconds || 1500;
   const timerOperator = habit.config.timer?.operator || 'AT_LEAST';
+  const canModifyTimerAfterComplete =
+    timerOperator === 'AT_LEAST' || timerOperator === 'ANY_VALUE';
   const [currentTimerSecs, setCurrentTimerSecs] = useState<number>(dayLog?.valueTimerSeconds ?? 0);
 
   useEffect(() => {
@@ -137,41 +141,79 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     if (isDateLocked) {
       showLockedNotice();
     } else if (isCompleted) {
-      showCompletedLockedNotice();
+      if (habit.type === 'NUMERIC' && numericOperator === 'AT_LEAST') {
+        showCompletedLockedNotice(`🔒 Minimum goal (${numericGoal}) completed — cannot go below it!`);
+      } else if (habit.type === 'NUMERIC' && numericOperator === 'ANY_VALUE') {
+        showCompletedLockedNotice(`🔒 Minimum (> 0) completed — cannot reset to 0!`);
+      } else if (habit.type === 'TIMER' && timerOperator === 'AT_LEAST') {
+        showCompletedLockedNotice(`🔒 Minimum target (${formatTimerClock(targetSeconds)}) completed!`);
+      } else if (habit.type === 'TIMER' && timerOperator === 'ANY_VALUE') {
+        showCompletedLockedNotice(`🔒 Minimum (> 0s) completed — cannot reset to 0!`);
+      } else {
+        showCompletedLockedNotice();
+      }
     }
   };
 
   const handleCommitNumeric = (nextValue: number) => {
-    if (isDateLocked || isCompleted) {
-      handleLockedAttempt();
+    if (isDateLocked) {
+      showLockedNotice();
       return;
     }
     const cleanVal = Math.max(0, nextValue);
+    if (isCompleted) {
+      if (!canModifyNumericAfterComplete) {
+        handleLockedAttempt();
+        return;
+      }
+      if (numericOperator === 'AT_LEAST' && cleanVal < numericGoal) {
+        handleLockedAttempt();
+        return;
+      }
+      if (numericOperator === 'ANY_VALUE' && cleanVal <= 0) {
+        handleLockedAttempt();
+        return;
+      }
+    }
     setCurrentNum(cleanVal);
 
     const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
       ...dayLog,
       valueNumeric: cleanVal,
     });
-    if (willComplete) {
+    if (willComplete && !isCompleted) {
       confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
     }
     logHabit(habit.id, dateKey, { valueNumeric: cleanVal });
   };
 
   const handleCommitTimer = (nextSeconds: number) => {
-    if (isDateLocked || isCompleted) {
-      handleLockedAttempt();
+    if (isDateLocked) {
+      showLockedNotice();
       return;
     }
     const cleanSecs = Math.max(0, Math.floor(nextSeconds));
+    if (isCompleted) {
+      if (!canModifyTimerAfterComplete) {
+        handleLockedAttempt();
+        return;
+      }
+      if (timerOperator === 'AT_LEAST' && cleanSecs < targetSeconds) {
+        handleLockedAttempt();
+        return;
+      }
+      if (timerOperator === 'ANY_VALUE' && cleanSecs <= 0) {
+        handleLockedAttempt();
+        return;
+      }
+    }
     setCurrentTimerSecs(cleanSecs);
 
     const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
       ...dayLog,
       valueTimerSeconds: cleanSecs,
     });
-    if (willComplete) {
+    if (willComplete && !isCompleted) {
       confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
     }
     logHabit(habit.id, dateKey, { valueTimerSeconds: cleanSecs });
@@ -270,7 +312,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       ? `= ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`
       : numericOperator === 'ANY_VALUE'
       ? `> 0${numericUnit ? ` ${numericUnit}` : ''}`
-      : `${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`;
+      : `≥ ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`;
+
+  const timerTargetTag =
+    timerOperator === 'LESS_THAN'
+      ? `< ${formatTimerClock(targetSeconds)}`
+      : timerOperator === 'ANY_VALUE'
+      ? '> 0s'
+      : `≥ ${formatTimerClock(targetSeconds)}`;
 
   // Calculate Progress Percentage for Progress Bar
   const progressPercent = useMemo(() => {
@@ -423,7 +472,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 {habit.type === 'TIMER' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
                     <Clock size={9} />
-                    {formatTimerClock(targetSeconds)}
+                    {timerTargetTag}
                   </span>
                 )}
               </div>
@@ -460,7 +509,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     unit={numericUnit}
                     operator={numericOperator}
                     isCompleted={isCompleted}
-                    isLocked={isDateLocked || isCompleted}
+                    isLocked={isDateLocked || (isCompleted && !canModifyNumericAfterComplete)}
                     compact
                     onCommitValue={handleCommitNumeric}
                     onLockedAttempt={handleLockedAttempt}
@@ -476,7 +525,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     targetSeconds={targetSeconds}
                     operator={timerOperator}
                     isCompleted={isCompleted}
-                    isLocked={isDateLocked || isCompleted}
+                    isLocked={isDateLocked || (isCompleted && !canModifyTimerAfterComplete)}
                     compact
                     onCommitSeconds={handleCommitTimer}
                     onLockedAttempt={handleLockedAttempt}
@@ -518,7 +567,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={10} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? 'Done ✓'
+                        ? 'Done'
                         : `${progressPercent}% (${multiBadgeLabel})`}
                     </span>
                   </span>
@@ -536,7 +585,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={10} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? 'Done ✓'
+                        ? canModifyNumericAfterComplete && currentNum > numericGoal
+                          ? `Done · ${currentNum}`
+                          : 'Done'
                         : numericOperator === 'ANY_VALUE'
                         ? `${currentNum}`
                         : `${currentNum}/${numericGoal}`}
@@ -555,7 +606,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   >
                     {isCompleted && <Check size={10} strokeWidth={3} />}
                     <span>
-                      {isCompleted ? 'Done ✓' : `${progressPercent}%`}
+                      {isCompleted ? 'Done' : `${progressPercent}%`}
                     </span>
                   </span>
                 ) : (
@@ -692,7 +743,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               {habit.type === 'TIMER' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
                   <Clock size={11} />
-                  {formatTimerClock(targetSeconds)}
+                  {timerTargetTag}
                 </span>
               )}
             </div>
@@ -730,7 +781,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   unit={numericUnit}
                   operator={numericOperator}
                   isCompleted={isCompleted}
-                  isLocked={isDateLocked || isCompleted}
+                  isLocked={isDateLocked || (isCompleted && !canModifyNumericAfterComplete)}
                   onCommitValue={handleCommitNumeric}
                   onLockedAttempt={handleLockedAttempt}
                 />
@@ -746,7 +797,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   targetSeconds={targetSeconds}
                   operator={timerOperator}
                   isCompleted={isCompleted}
-                  isLocked={isDateLocked || isCompleted}
+                  isLocked={isDateLocked || (isCompleted && !canModifyTimerAfterComplete)}
                   onCommitSeconds={handleCommitTimer}
                   onLockedAttempt={handleLockedAttempt}
                 />
@@ -793,7 +844,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={12} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? 'Done ✓'
+                        ? 'Done'
                         : `${progressPercent}% (${multiBadgeLabel})`}
                     </span>
                   </span>
@@ -811,7 +862,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={12} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? 'Done ✓'
+                        ? canModifyNumericAfterComplete && currentNum > numericGoal
+                          ? `Done · ${currentNum}`
+                          : 'Done'
                         : numericOperator === 'ANY_VALUE'
                         ? `${currentNum} ${numericUnit}`.trim()
                         : `${progressPercent}% (${currentNum}/${numericGoal})`}
@@ -830,7 +883,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   >
                     {isCompleted && <Check size={12} strokeWidth={3} />}
                     <span>
-                      {isCompleted ? 'Done ✓' : `${progressPercent}%`}
+                      {isCompleted ? 'Done' : `${progressPercent}%`}
                     </span>
                   </span>
                 ) : (

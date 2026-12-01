@@ -26,7 +26,7 @@ function getOperatorPrefix(op: NumericOperator): string {
       return '> 0 · ';
     case 'AT_LEAST':
     default:
-      return '';
+      return '≥ ';
   }
 }
 
@@ -52,6 +52,14 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
   onLockedAttempt,
 }) => {
   const isLessThanMode = operator === 'LESS_THAN';
+  const canExceedTarget = operator === 'AT_LEAST' || operator === 'ANY_VALUE';
+  const minCompletedFloor = !isCompleted
+    ? 0
+    : operator === 'ANY_VALUE'
+    ? 1
+    : operator === 'AT_LEAST'
+    ? Math.max(0, goal)
+    : 0;
   const [draftVal, setDraftVal] = useState<number>(value);
   const [isEditing, setIsEditing] = useState(false);
   const [inputText, setInputText] = useState(String(value));
@@ -71,8 +79,8 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
     }
   }, [isEditing]);
 
-  const activeDisplayValue = isLessThanMode && !isCompleted && !hasLogged ? draftVal : isLessThanMode ? draftVal : value;
-  const quickSteps = !isCompleted && !isLocked && !compact ? getQuickSteps(goal) : [];
+  const activeDisplayValue = isLessThanMode ? draftVal : value;
+  const quickSteps = !isLocked && !compact ? getQuickSteps(goal) : [];
 
   const handleAdjust = (delta: number, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -82,6 +90,10 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
     }
     const base = isLessThanMode ? draftVal : value;
     const next = Math.max(0, Math.round((base + delta) * 100) / 100);
+    if (isCompleted && next < minCompletedFloor) {
+      onLockedAttempt();
+      return;
+    }
     setDraftVal(next);
     if (!isLessThanMode) {
       onCommitValue(next);
@@ -103,17 +115,27 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
     const parsed = Number(inputText);
     const next = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : activeDisplayValue;
     setIsEditing(false);
+    if (isCompleted && next < minCompletedFloor) {
+      onLockedAttempt();
+      setInputText(String(activeDisplayValue));
+      return;
+    }
     setDraftVal(next);
     if (!isLessThanMode || next !== value) {
       onCommitValue(next);
     }
   };
 
+  const isMinusAtFloor = isLocked || activeDisplayValue <= minCompletedFloor;
+  const showCompletedCheckIcon = isCompleted && !canExceedTarget;
+
   const containerClasses = clsx(
     'rounded-2xl border transition-all',
     compact ? 'p-1.5' : 'p-2.5 sm:p-3',
     isCompleted
       ? 'bg-emerald-50/90 border-emerald-200/90'
+      : operator === 'EXACTLY' && activeDisplayValue > goal
+      ? 'bg-amber-50/85 border-amber-300/90'
       : (hasLogged && value > 0) || activeDisplayValue > 0
       ? 'bg-sky-50/75 border-sky-200/90'
       : 'bg-zinc-50/90 border-zinc-200/80'
@@ -129,7 +151,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
             disabled={activeDisplayValue <= 0 && !isLocked}
             className={clsx(
               'w-7 h-7 rounded-xl border flex items-center justify-center transition-all shrink-0',
-              isLocked
+              isMinusAtFloor
                 ? 'bg-white/60 border-zinc-200/60 text-zinc-400 cursor-default'
                 : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100 active:scale-90 disabled:opacity-35'
             )}
@@ -165,7 +187,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               <div className="font-mono text-xs font-extrabold tabular-nums text-ink truncate">
                 {activeDisplayValue}
                 <span className="text-[10px] font-semibold text-zinc-500">
-                  {operator === 'ANY_VALUE' ? '' : `/${goal}`}
+                  {operator === 'ANY_VALUE' ? '' : `/${getOperatorPrefix(operator)}${goal}`.replace(/\s+/g, '')}
                 </span>
               </div>
               {unit && (
@@ -207,13 +229,15 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               onClick={(e) => handleAdjust(1, e)}
               className={clsx(
                 'w-7 h-7 rounded-xl flex items-center justify-center transition-all shrink-0 shadow-2xs',
-                isCompleted
+                showCompletedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
+                  : isCompleted
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-90'
                   : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-90'
               )}
               aria-label="Increase value"
             >
-              {isCompleted ? <Check size={13} strokeWidth={3} /> : <Plus size={12} strokeWidth={2.75} />}
+              {showCompletedCheckIcon ? <Check size={13} strokeWidth={3} /> : <Plus size={12} strokeWidth={2.75} />}
             </button>
           )}
         </div>
@@ -231,7 +255,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
           disabled={activeDisplayValue <= 0 && !isLocked}
           className={clsx(
             'w-10 h-10 rounded-xl border flex items-center justify-center transition-all shrink-0',
-            isLocked
+            isMinusAtFloor
               ? 'bg-white/70 border-zinc-200/70 text-zinc-400 cursor-default'
               : 'bg-white border-zinc-200 text-zinc-800 hover:bg-zinc-100 active:scale-95 shadow-2xs disabled:opacity-35'
           )}
@@ -292,8 +316,25 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               </span>
             </div>
             {!isLocked && (
-              <span className="block text-[10px] font-medium text-zinc-400 leading-tight mt-0.5">
-                Tap number to type · or use − / +
+              <span
+                className={clsx(
+                  'block text-[10px] font-medium leading-tight mt-0.5',
+                  isLessThanMode && activeDisplayValue >= goal
+                    ? 'text-amber-700 font-semibold'
+                    : operator === 'EXACTLY' && activeDisplayValue > goal
+                    ? 'text-amber-700 font-semibold'
+                    : isCompleted && canExceedTarget
+                    ? 'text-emerald-700 font-semibold'
+                    : 'text-zinc-400'
+                )}
+              >
+                {isLessThanMode && activeDisplayValue >= goal
+                  ? `Must be < ${goal} ${unit} to complete`
+                  : operator === 'EXACTLY' && activeDisplayValue > goal
+                  ? `Over exact target (= ${goal}) · tap −`
+                  : isCompleted && canExceedTarget
+                  ? 'Goal met! Tap + or number to log higher'
+                  : 'Tap number to type · or use − / +'}
               </span>
             )}
           </button>
@@ -332,13 +373,15 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               onClick={(e) => handleAdjust(1, e)}
               className={clsx(
                 'w-10 h-10 rounded-xl flex items-center justify-center transition-all shadow-xs',
-                isCompleted
+                showCompletedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
+                  : isCompleted
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
                   : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95'
               )}
               aria-label="Increase numeric value"
             >
-              {isCompleted ? <Check size={17} strokeWidth={3} /> : <Plus size={17} strokeWidth={2.75} />}
+              {showCompletedCheckIcon ? <Check size={17} strokeWidth={3} /> : <Plus size={17} strokeWidth={2.75} />}
             </button>
           )}
         </div>

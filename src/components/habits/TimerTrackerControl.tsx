@@ -37,11 +37,13 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
   onCommitSeconds,
   onLockedAttempt,
 }) => {
+  const canContinueAfterComplete = operator === 'AT_LEAST' || operator === 'ANY_VALUE';
   const [isRunning, setIsRunning] = useState(false);
   const [displaySeconds, setDisplaySeconds] = useState(loggedSeconds);
   const baseSecondsRef = useRef(loggedSeconds);
   const startedAtRef = useRef<number | null>(null);
   const autoCompletedRef = useRef(false);
+  const startedBelowTargetRef = useRef(false);
 
   useEffect(() => {
     if (!isRunning) {
@@ -67,14 +69,16 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       const next = baseSecondsRef.current + Math.max(0, elapsedSinceStart);
       setDisplaySeconds(next);
 
-      // Auto-complete AT_LEAST timer cleanly once target duration is reached
+      // Auto-complete AT_LEAST timer cleanly ONLY on the initial crossing of targetSeconds
       if (
         operator === 'AT_LEAST' &&
         targetSeconds > 0 &&
+        startedBelowTargetRef.current &&
         next >= targetSeconds &&
         !autoCompletedRef.current
       ) {
         autoCompletedRef.current = true;
+        startedBelowTargetRef.current = false;
         setIsRunning(false);
         startedAtRef.current = null;
         baseSecondsRef.current = next;
@@ -107,6 +111,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       }
     } else {
       baseSecondsRef.current = displaySeconds;
+      startedBelowTargetRef.current = !isCompleted && displaySeconds < targetSeconds;
       startedAtRef.current = Date.now();
       setIsRunning(true);
     }
@@ -145,6 +150,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
   };
 
   const quickMinutes = targetSeconds >= 600 ? 5 : 1;
+  const showLockedCheckIcon = isCompleted && !canContinueAfterComplete;
 
   const containerClasses = clsx(
     'rounded-2xl border transition-all',
@@ -176,7 +182,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                 ? `< ${formatTimerClock(targetSeconds)}`
                 : operator === 'ANY_VALUE'
                 ? '> 0s'
-                : `/ ${formatTimerClock(targetSeconds)}`}
+                : `/ ≥${formatTimerClock(targetSeconds)}`}
             </div>
           </div>
 
@@ -186,15 +192,17 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               onClick={handleToggleRun}
               className={clsx(
                 'w-7 h-7 rounded-xl flex items-center justify-center transition-all shadow-2xs',
-                isCompleted
+                showLockedCheckIcon
                   ? 'bg-emerald-500 text-white cursor-default'
                   : isRunning
                   ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-90'
+                  : isCompleted
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-90'
                   : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-90'
               )}
-              aria-label={isCompleted ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
+              aria-label={showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
             >
-              {isCompleted ? (
+              {showLockedCheckIcon ? (
                 <Check size={13} strokeWidth={3} />
               ) : isRunning ? (
                 <Pause size={12} fill="currentColor" />
@@ -231,15 +239,17 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
           onClick={handleToggleRun}
           className={clsx(
             'w-10 h-10 rounded-xl flex items-center justify-center transition-all shrink-0 shadow-xs',
-            isCompleted
+            showLockedCheckIcon
               ? 'bg-emerald-500 text-white cursor-default'
               : isRunning
               ? 'bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95'
+              : isCompleted
+              ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
               : 'bg-zinc-900 text-white hover:bg-zinc-800 active:scale-95'
           )}
-          aria-label={isCompleted ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
+          aria-label={showLockedCheckIcon ? 'Timer completed' : isRunning ? 'Pause timer' : 'Start timer'}
         >
-          {isCompleted ? (
+          {showLockedCheckIcon ? (
             <Check size={17} strokeWidth={3} />
           ) : isRunning ? (
             <Pause size={16} fill="currentColor" />
@@ -262,12 +272,25 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               {operator === 'LESS_THAN'
                 ? `/ < ${formatTimerClock(targetSeconds)}`
                 : operator === 'ANY_VALUE'
-                ? 'logged'
-                : `/ ${formatTimerClock(targetSeconds)}`}
+                ? 'logged (> 0s)'
+                : `/ ≥ ${formatTimerClock(targetSeconds)}`}
             </span>
           </div>
-          <span className="block text-[10px] font-medium text-zinc-400 leading-tight mt-0.5">
-            {isCompleted
+          <span
+            className={clsx(
+              'block text-[10px] font-medium leading-tight mt-0.5',
+              operator === 'LESS_THAN' && displaySeconds >= targetSeconds
+                ? 'text-amber-700 font-semibold'
+                : isCompleted && canContinueAfterComplete
+                ? 'text-emerald-700 font-semibold'
+                : 'text-zinc-400'
+            )}
+          >
+            {operator === 'LESS_THAN' && displaySeconds >= targetSeconds
+              ? `Exceeded < ${formatTimerClock(targetSeconds)} limit`
+              : isCompleted && canContinueAfterComplete
+              ? 'Goal met! Play or +min to log extra time'
+              : isCompleted
               ? 'Target duration completed'
               : isRunning
               ? 'Timer running live...'
@@ -276,7 +299,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {!isCompleted && !isLocked && (
+          {!isLocked && (
             <>
               <button
                 type="button"
@@ -285,7 +308,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               >
                 +{quickMinutes}m
               </button>
-              {operator === 'LESS_THAN' || operator === 'ANY_VALUE' ? (
+              {operator === 'LESS_THAN' || (operator === 'ANY_VALUE' && !isCompleted) ? (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -300,6 +323,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                   Log
                 </button>
               ) : (
+                !isCompleted &&
                 displaySeconds > 0 && (
                   <button
                     type="button"

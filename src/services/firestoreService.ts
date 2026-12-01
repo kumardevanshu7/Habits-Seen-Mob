@@ -81,6 +81,18 @@ export const saveUserProfileToDb = async (
   await setDoc(ref, cleaned, { merge: true });
 };
 
+export const clearSuddenDeathHistoryInDb = async (userId: string) => {
+  const ref = doc(db, 'users', userId);
+  await setDoc(
+    ref,
+    {
+      suddenDeathHistory: [],
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  );
+};
+
 export const clearUserSecurityInDb = async (userId: string) => {
   const ref = doc(db, 'users', userId);
   await updateDoc(ref, {
@@ -376,35 +388,25 @@ export const resetEntireUserDataInDb = async (userId: string) => {
   // 5. Delete challenges
   await deleteCollectionInChunks(collection(db, 'users', userId, 'challenges'));
 
-  // 6. Reset user profile to a completely fresh slate (clears Sudden Death history & security too)
+  // 6. Replace user profile document completely (no merge!) so stale Sudden Death logs & security can never linger
   const userRef = doc(db, 'users', userId);
-  await setDoc(
-    userRef,
-    {
-      isOnboarded: false,
-      security: deleteField(),
-      suddenDeathHistory: deleteField(),
-      startingPointDate: deleteField(),
-      name: deleteField(),
-      age: deleteField(),
-      relationStatus: deleteField(),
-      gender: deleteField(),
-      gamification: {
-        level: 1,
-        levelTitle: 'Will Habit Initiate',
-        totalXp: 0,
-        consistencyScore: 0,
-        hearts: 5,
-        maxHearts: 5,
-        xpLossTowardsHeart: 0,
-        perfectDaysCompleted: [],
-        lastHeartLossReason: deleteField(),
-        lastDeathAt: deleteField(),
-      },
-      updatedAt: new Date().toISOString(),
+  const resetAt = new Date().toISOString();
+  await setDoc(userRef, {
+    isOnboarded: false,
+    lastFactoryResetAt: resetAt,
+    suddenDeathHistory: [],
+    gamification: {
+      level: 1,
+      levelTitle: 'Will Habit Initiate',
+      totalXp: 0,
+      consistencyScore: 0,
+      hearts: 5,
+      maxHearts: 5,
+      xpLossTowardsHeart: 0,
+      perfectDaysCompleted: [],
     },
-    { merge: true }
-  );
+    updatedAt: resetAt,
+  });
 };
 
 // 7. Sudden Death Purge: wipes active habits, logs, breaks, challenges & custom categories while saving Sudden Death History on UserProfile

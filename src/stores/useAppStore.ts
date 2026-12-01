@@ -61,6 +61,7 @@ import {
   deleteChallengeFromDb,
   resetEntireUserDataInDb,
   purgeActiveDataForSuddenDeathInDb,
+  clearSuddenDeathHistoryInDb,
 } from '../services/firestoreService';
 
 interface AppState {
@@ -182,6 +183,7 @@ interface AppState {
   // Security Question & Fresh Account Reset
   setSecurityQuestion: (question: string, answer: string) => Promise<void>;
   resetEntireAccount: () => Promise<void>;
+  clearSuddenDeathHistory: () => Promise<void>;
 
   // Reset entire store state on sign out
   resetStore: () => void;
@@ -318,9 +320,19 @@ export const useAppStore = create<AppState>()((set, get) => ({
       } else {
         profile.gamification.hearts = Math.min(calculatedMax, Math.max(0, profile.gamification.hearts));
       }
-      profile.suddenDeathHistory = Array.isArray(profile.suddenDeathHistory)
+      const resetMs = profile.lastFactoryResetAt
+        ? new Date(profile.lastFactoryResetAt).getTime()
+        : 0;
+      const rawHistory = Array.isArray(profile.suddenDeathHistory)
         ? profile.suddenDeathHistory
         : [];
+      profile.suddenDeathHistory =
+        resetMs > 0
+          ? rawHistory.filter((rec) => {
+              const t = rec?.occurredAt ? new Date(rec.occurredAt).getTime() : 0;
+              return !t || t > resetMs;
+            })
+          : rawHistory;
     }
     try {
       if (profile && profile.isOnboarded) {
@@ -463,9 +475,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       gender: data.gender,
       startingPointDate: data.startingPointDate || getTodayKey(),
       isOnboarded: true,
-      suddenDeathHistory: Array.isArray(existingDocData?.suddenDeathHistory)
-        ? existingDocData.suddenDeathHistory
-        : [],
+      ...(existingDocData?.lastFactoryResetAt
+        ? { lastFactoryResetAt: existingDocData.lastFactoryResetAt }
+        : {}),
+      suddenDeathHistory: [],
       gamification:
         existingGamification && typeof existingGamification.totalXp === 'number' && existingGamification.totalXp > 0
           ? existingGamification
@@ -1993,6 +2006,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   resetEntireAccount: async () => {
     const { currentUser, user } = get();
     if (!currentUser) return;
+    const resetAt = new Date().toISOString();
     await resetEntireUserDataInDb(currentUser.uid);
     try {
       localStorage.removeItem('habitseen_starting_point_date');
@@ -2014,6 +2028,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
             relationStatus: 'prefer_not_to_say',
             gender: 'other',
             isOnboarded: false,
+            lastFactoryResetAt: resetAt,
             suddenDeathHistory: [],
             gamification: {
               level: 1,
@@ -2027,6 +2042,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
             },
           }
         : null,
+    });
+  },
+
+  clearSuddenDeathHistory: async () => {
+    const { currentUser, user } = get();
+    if (!currentUser) return;
+    await clearSuddenDeathHistoryInDb(currentUser.uid);
+    set({
+      user: user ? { ...user, suddenDeathHistory: [] } : null,
     });
   },
 
