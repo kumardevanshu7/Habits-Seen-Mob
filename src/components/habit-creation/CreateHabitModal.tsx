@@ -219,8 +219,9 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setTimerMinutes('25');
       setTimerSecs('00');
       setChecklistItems([
-        { id: 'item-1', text: 'Brush teeth & drink water', isStarred: true },
-        { id: 'item-2', text: '10 minutes deep stretching', isStarred: false },
+        { id: `item-${Date.now()}-1`, text: '', isStarred: false },
+        { id: `item-${Date.now()}-2`, text: '', isStarred: false },
+        { id: `item-${Date.now()}-3`, text: '', isStarred: false },
       ]);
       setChecklistCondition('ALL_MANDATORY');
       setCustomMinCount(1);
@@ -817,10 +818,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="block text-xs sm:text-sm font-bold text-ink">
-                        Divided Habit
+                        Pair Habit
                       </span>
                       <span className="block text-[11px] text-charcoal/80 leading-snug mt-0.5">
-                        50/50 Pair (2) ya 3–6 Chunks
+                        2 (50/50) ya 3, 4, 5, 6 parts
                       </span>
                     </div>
                   </button>
@@ -887,12 +888,12 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div>
                         <span className="text-xs font-bold text-purple-950 block">
-                          Divide Habit Into Chunks
+                          How many parts to divide into?
                         </span>
                         <span className="text-[11px] text-purple-800/80">
                           {type === 'PAIR'
-                            ? '50/50 Pair (2 tasks) — dono complete hone par habit pura hoga'
-                            : `${checklistItems.length} Chunks — sabhi parts complete hone par habit pura hoga`}
+                            ? '2 Parts (50/50) — dono complete karne par yeh habit pura hoga'
+                            : `${checklistItems.length} Parts — sabhi complete karne par yeh habit pura hoga`}
                         </span>
                       </div>
                     </div>
@@ -951,7 +952,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                                 : 'bg-white text-charcoal border-hairline hover:bg-purple-50'
                             )}
                           >
-                            {cnt === 2 ? '2 (50/50)' : `${cnt} Chunks`}
+                            {cnt === 2 ? '2 (50/50)' : `${cnt} Parts`}
                           </button>
                         );
                       })}
@@ -962,16 +963,16 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                 <Input
                   label={
                     type === 'PAIR'
-                      ? 'Habit Title (Optional — auto-fills from 50/50 tasks)'
+                      ? 'Habit Title (Optional — auto-fills from 2 parts)'
                       : type === 'CHECKLIST'
-                      ? `Habit Title (Divided into ${checklistItems.length} Chunks)`
+                      ? `Habit Title (${checklistItems.length} Parts)`
                       : 'Habit Name'
                   }
                   placeholder={
                     type === 'PAIR'
                       ? 'e.g. Daily Skincare, Routine'
                       : type === 'CHECKLIST'
-                      ? 'e.g. Morning Routine, Study Flow'
+                      ? 'e.g. Morning Routine'
                       : type === 'YES_NO'
                       ? 'e.g. Cold Shower, No Social Media'
                       : type === 'NUMERIC'
@@ -1199,7 +1200,15 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                           </span>
                           <input
                             type="text"
-                            placeholder={`Chunk #${idx + 1} (e.g. Warmup, Set 1, Cool down)`}
+                            placeholder={
+                              idx === 0
+                                ? 'Part #1 (e.g. Cleanser)'
+                                : idx === 1
+                                ? 'Part #2 (e.g. Moisturizer)'
+                                : idx === 2
+                                ? 'Part #3 (e.g. Sunscreen)'
+                                : `Part #${idx + 1}`
+                            }
                             value={item.text}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -1227,7 +1236,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Add another chunk..."
+                        placeholder="Add another part..."
                         value={newItemText}
                         onChange={(e) => setNewItemText(e.target.value)}
                         onKeyDown={(e) => {
@@ -1257,7 +1266,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                           }
                         }}
                       >
-                        <Plus size={14} /> Add Chunk
+                        <Plus size={14} /> Add Part
                       </Button>
                     </div>
 
