@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "1.0.8",
+  "versionCode": 9,
+  "versionName": "1.0.9",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed stale cache survival on Factory Reset & APK updates, added server-verified Cloud reset + IndexedDB persistence wipe, disabled Android Auto Backup stale restores, and added live Firebase Cloud Sync status indicator.",
+  "notes": "Consistent release signing keystore configured in CI so in-app GitHub OTA updates match local builds cleanly with Google Sign-In and data preservation.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-01T21:35:00.000Z"
+  "updatedAt": "2026-12-01T22:00:00.000Z"
 }

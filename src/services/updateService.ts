@@ -104,7 +104,7 @@ export function parseReleaseNotes(rawNotes: string, version?: string): ParsedRel
   };
 }
 
-export const CURRENT_APP_VERSION = '1.0.8';
+export const CURRENT_APP_VERSION = '1.0.9';
 export const CURRENT_BUILD_COMMIT =
   ((import.meta as any).env?.VITE_COMMIT_SHA as string) || '1ea0fa4'; // Injected build commit SHA
 export const GITHUB_REPO = 'kumardevanshu7/Habits-Seen-Mob';
@@ -698,7 +698,7 @@ export async function downloadAndInstallApk(
     return {
       status: 'INSTALL_LAUNCHED',
       apkReady: true,
-      archiveVersionCode: expectedVersionCode || 8,
+      archiveVersionCode: expectedVersionCode || 9,
       archiveVersionName: CURRENT_APP_VERSION,
     };
   }
