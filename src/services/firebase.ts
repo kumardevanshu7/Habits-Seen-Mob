@@ -50,8 +50,10 @@ export const firebaseConfig = {
 export const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 
-// Initialize Native Google Auth
+// Native Google Auth initialization runs lazily on demand (never blocking cold app boot)
+let googleAuthInitialized = false;
 export const initNativeGoogleAuth = async () => {
+  if (googleAuthInitialized) return;
   if (Capacitor.isNativePlatform()) {
     try {
       await GoogleAuth.initialize({
@@ -59,23 +61,22 @@ export const initNativeGoogleAuth = async () => {
         scopes: ['profile', 'email'],
         grantOfflineAccess: true,
       });
+      googleAuthInitialized = true;
     } catch (e) {
       console.warn('GoogleAuth initialization notice:', e);
     }
   }
 };
 
-if (Capacitor.isNativePlatform()) {
-  initNativeGoogleAuth();
-}
-
-// Enable persistent multi-tab offline cache with long-polling fallback for ad-blockers / firewalls
+// Enable persistent offline cache (single-tab on native Capacitor WebView for faster cold startup)
 let firestoreInstance: Firestore;
 try {
   firestoreInstance = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
+    localCache: Capacitor.isNativePlatform()
+      ? persistentLocalCache({})
+      : persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
     experimentalAutoDetectLongPolling: true,
   });
 } catch {

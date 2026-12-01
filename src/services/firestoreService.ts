@@ -41,7 +41,7 @@ export const subscribeUserProfile = (
     if (!hasFired) {
       onReady?.();
     }
-  }, 6000);
+  }, 2500);
 
   return onSnapshot(
     ref,
@@ -376,13 +376,19 @@ export const resetEntireUserDataInDb = async (userId: string) => {
   // 5. Delete challenges
   await deleteCollectionInChunks(collection(db, 'users', userId, 'challenges'));
 
-  // 6. Reset user profile to isOnboarded: false (Done last so failed delete can be retried safely)
+  // 6. Reset user profile to a completely fresh slate (clears Sudden Death history & security too)
   const userRef = doc(db, 'users', userId);
   await setDoc(
     userRef,
     {
       isOnboarded: false,
       security: deleteField(),
+      suddenDeathHistory: deleteField(),
+      startingPointDate: deleteField(),
+      name: deleteField(),
+      age: deleteField(),
+      relationStatus: deleteField(),
+      gender: deleteField(),
       gamification: {
         level: 1,
         levelTitle: 'Will Habit Initiate',
@@ -390,7 +396,10 @@ export const resetEntireUserDataInDb = async (userId: string) => {
         consistencyScore: 0,
         hearts: 5,
         maxHearts: 5,
+        xpLossTowardsHeart: 0,
         perfectDaysCompleted: [],
+        lastHeartLossReason: deleteField(),
+        lastDeathAt: deleteField(),
       },
       updatedAt: new Date().toISOString(),
     },

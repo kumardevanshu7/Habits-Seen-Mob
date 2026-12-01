@@ -102,6 +102,7 @@ interface AppState {
 
   // Habits
   habits: Habit[];
+  habitsLoaded: boolean;
   setHabits: (habits: Habit[]) => void;
   reorderHabits: (ordered: Habit[]) => Promise<void>;
   addHabit: (habit: Omit<Habit, 'id' | 'createdAt' | 'updatedAt' | 'stats'>) => Promise<Habit>;
@@ -111,6 +112,7 @@ interface AppState {
 
   // Logs
   logs: Record<string, HabitLog>;
+  logsLoaded: boolean;
   setLogs: (logs: Record<string, HabitLog>) => void;
   logHabit: (
     habitId: string,
@@ -152,6 +154,7 @@ interface AppState {
 
   // Hardcore Challenges (7, 9, 11, or Custom Days with 90% Health Deduction Punishment)
   challenges: Challenge[];
+  challengesLoaded: boolean;
   setChallenges: (challenges: Challenge[]) => void;
   addChallenge: (data: {
     name: string;
@@ -293,6 +296,9 @@ export const deduplicateCategories = (categories: Category[]): Category[] => {
   });
 };
 
+let isMidnightRolloverRunning = false;
+let isSuddenDeathRunning = false;
+
 export const useAppStore = create<AppState>()((set, get) => ({
   currentUser: null,
   authLoading: true,
@@ -312,7 +318,30 @@ export const useAppStore = create<AppState>()((set, get) => ({
       } else {
         profile.gamification.hearts = Math.min(calculatedMax, Math.max(0, profile.gamification.hearts));
       }
+      profile.suddenDeathHistory = Array.isArray(profile.suddenDeathHistory)
+        ? profile.suddenDeathHistory
+        : [];
     }
+    try {
+      if (profile && profile.isOnboarded) {
+        const uid = get().currentUser?.uid || '';
+        localStorage.setItem(
+          'hs_boot_cache_v1',
+          JSON.stringify({
+            uid,
+            isOnboarded: true,
+            startingPointDate: profile.startingPointDate || '',
+            name: profile.name || '',
+          })
+        );
+        if (profile.startingPointDate) {
+          localStorage.setItem('habitseen_starting_point_date', profile.startingPointDate);
+        }
+      } else if (profile && !profile.isOnboarded) {
+        localStorage.removeItem('hs_boot_cache_v1');
+        localStorage.removeItem('habitseen_starting_point_date');
+      }
+    } catch {}
     set({
       user: profile,
       profileLoading: false,
@@ -345,6 +374,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   habits: [],
+  habitsLoaded: false,
   setHabits: (incoming) => {
     // 1. Deduplicate by unique ID
     const byId = Array.from(new Map(incoming.map((h) => [h.id, h])).values());
@@ -362,11 +392,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
         cleaned.push(habit);
       }
     }
-    set({ habits: cleaned });
+    set({ habits: cleaned, habitsLoaded: true });
   },
 
   logs: {},
-  setLogs: (logs) => set({ logs }),
+  logsLoaded: false,
+  setLogs: (logs) => set({ logs, logsLoaded: true }),
 
   habitBreaks: [],
   setHabitBreaks: (incoming) => {
@@ -390,9 +421,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   challenges: [],
+  challengesLoaded: false,
   setChallenges: (incoming) => {
     const byId = Array.from(new Map(incoming.map((c) => [c.id, c])).values());
-    set({ challenges: byId });
+    set({ challenges: byId, challengesLoaded: true });
   },
 
   completeOnboarding: async (data) => {
@@ -431,8 +463,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       gender: data.gender,
       startingPointDate: data.startingPointDate || getTodayKey(),
       isOnboarded: true,
+      suddenDeathHistory: Array.isArray(existingDocData?.suddenDeathHistory)
+        ? existingDocData.suddenDeathHistory
+        : [],
       gamification:
-        existingGamification && typeof existingGamification.totalXp === 'number'
+        existingGamification && typeof existingGamification.totalXp === 'number' && existingGamification.totalXp > 0
           ? existingGamification
           : {
               level: tier.level,
@@ -1596,12 +1631,29 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   checkAndEnforceMidnightRollover: async () => {
+    if (isMidnightRolloverRunning) return;
     const state = get();
-    const { currentUser, user, habits, logs } = state;
-    if (!currentUser || !user || habits.length === 0) return;
+    const { currentUser, user, habits, logs, habitsLoaded, logsLoaded, challengesLoaded } = state;
+    // Wait until all initial snapshots have hydrated and user has completed onboarding
+    if (
+      !currentUser ||
+      !user ||
+      !user.isOnboarded ||
+      !habitsLoaded ||
+      !logsLoaded ||
+      !challengesLoaded ||
+      habits.length === 0
+    ) {
+      return;
+    }
 
+    isMidnightRolloverRunning = true;
+    try {
     const today = getTodayKey();
     const todayDate = parseISO(today);
+    const lastDeathKey = user.gamification?.lastDeathAt
+      ? user.gamification.lastDeathAt.slice(0, 10)
+      : null;
 
     // Also scan challenges: any challenge that finished all target days or past its endDate is completed
     let challengesUpdated = false;
@@ -1650,8 +1702,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
       for (const h of habits) {
         // Skip archived and "Just Tracking" habits (they never miss or penalize)
         if (h.isArchived || h.frequency?.type === 'JUST_TRACKING') continue;
-        if (h.schedule.startDate && pastKey < h.schedule.startDate) continue;
-        if (h.schedule.endDate && pastKey > h.schedule.endDate) continue;
+        // Never penalize dates before the habit was created/scheduled or before last Sudden Death
+        const createdKey = h.createdAt ? h.createdAt.slice(0, 10) : null;
+        const effectiveStart = h.schedule?.startDate || createdKey;
+        if (effectiveStart && pastKey < effectiveStart) continue;
+        if (lastDeathKey && pastKey <= lastDeathKey) continue;
+        if (h.schedule?.endDate && pastKey > h.schedule.endDate) continue;
 
         const isDue = isHabitDueOnDate(h, pastD, logs);
         if (!isDue) continue;
@@ -1750,11 +1806,33 @@ export const useAppStore = create<AppState>()((set, get) => ({
       habits: updatedHabits,
       user: updatedUser,
     });
+    } finally {
+      isMidnightRolloverRunning = false;
+    }
   },
 
   recalculateGamificationAudit: async () => {
-    const { currentUser, user, habits, logs, challenges } = get();
-    if (!currentUser || !user || !user.gamification) return;
+    const {
+      currentUser,
+      user,
+      habits,
+      logs,
+      challenges,
+      habitsLoaded,
+      logsLoaded,
+      challengesLoaded,
+    } = get();
+    if (
+      !currentUser ||
+      !user ||
+      !user.isOnboarded ||
+      !user.gamification ||
+      !habitsLoaded ||
+      !logsLoaded ||
+      !challengesLoaded
+    ) {
+      return;
+    }
 
     // 1. Valid habit IDs
     const validHabitIds = new Set(habits.map((h) => h.id));
@@ -1829,83 +1907,114 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   softResetAccount: async () => {
+    if (isSuddenDeathRunning) return;
     const { currentUser, user, habits, categories, habitBreaks, challenges } = get();
-    if (!currentUser || !user) return;
+    if (!currentUser || !user || !user.isOnboarded) return;
     // Guard against race conditions: only trigger if hearts <= 0
     if ((user.gamification?.hearts ?? 5) > 0) return;
 
-    const now = new Date().toISOString();
-    const xpLost = user.gamification?.totalXp ?? 0;
-    const catMap = new Map(categories.map((c) => [c.id, c.name]));
+    // Prevent phantom duplicate empty Sudden Death entries within 30s of an already recorded death
+    const lastDeathMs = user.gamification?.lastDeathAt
+      ? new Date(user.gamification.lastDeathAt).getTime()
+      : 0;
+    if (
+      lastDeathMs > 0 &&
+      Date.now() - lastDeathMs < 30_000 &&
+      habits.length === 0 &&
+      challenges.length === 0 &&
+      habitBreaks.length === 0
+    ) {
+      return;
+    }
 
-    const wipedHabits = habits.map((h) => ({
-      name: h.name,
-      categoryName: catMap.get(h.categoryId),
-      streakLost: h.stats?.currentStreak || 0,
-    }));
+    isSuddenDeathRunning = true;
+    try {
+      const now = new Date().toISOString();
+      const xpLost = user.gamification?.totalXp ?? 0;
+      const catMap = new Map(categories.map((c) => [c.id, c.name]));
 
-    const reason =
-      user.gamification?.lastHeartLossReason ||
-      'Vitality (Hearts) dropped to 0 due to missed habits or failed challenges.';
+      const wipedHabits = habits.map((h) => ({
+        name: h.name,
+        categoryName: catMap.get(h.categoryId),
+        streakLost: h.stats?.currentStreak || 0,
+      }));
 
-    const deathRecord: SuddenDeathRecord = {
-      id: `death-${Date.now()}`,
-      occurredAt: now,
-      reason,
-      wipedHabits,
-      wipedHabitBreaksCount: habitBreaks.length,
-      wipedChallengesCount: challenges.length,
-      xpLost,
-    };
+      const reason =
+        user.gamification?.lastHeartLossReason ||
+        'Vitality (Hearts) dropped to 0 due to missed habits or failed challenges.';
 
-    const existingHistory = Array.isArray(user.suddenDeathHistory)
-      ? user.suddenDeathHistory
-      : [];
+      const deathRecord: SuddenDeathRecord = {
+        id: `death-${Date.now()}`,
+        occurredAt: now,
+        reason,
+        wipedHabits,
+        wipedHabitBreaksCount: habitBreaks.length,
+        wipedChallengesCount: challenges.length,
+        xpLost,
+      };
 
-    const lvlInfo = levelFromXp(0);
-    const maxH = calculateMaxHearts(0);
-    const updatedUser: UserProfile = {
-      ...user,
-      isOnboarded: true,
-      suddenDeathHistory: [deathRecord, ...existingHistory].slice(0, 50),
-      gamification: {
-        level: lvlInfo.level,
-        levelTitle: lvlInfo.title,
-        totalXp: 0,
-        consistencyScore: 0,
-        hearts: maxH,
-        maxHearts: maxH,
-        xpLossTowardsHeart: 0,
-        perfectDaysCompleted: [],
-        lastDeathAt: now,
-      },
-    };
+      const existingHistory = Array.isArray(user.suddenDeathHistory)
+        ? user.suddenDeathHistory
+        : [];
 
-    await purgeActiveDataForSuddenDeathInDb(currentUser.uid, updatedUser, DEFAULT_CATEGORY);
-    set({
-      habits: [],
-      logs: {},
-      categories: [DEFAULT_CATEGORY],
-      habitBreaks: [],
-      challenges: [],
-      user: updatedUser,
-    });
+      const lvlInfo = levelFromXp(0);
+      const maxH = calculateMaxHearts(0);
+      const updatedUser: UserProfile = {
+        ...user,
+        isOnboarded: true,
+        suddenDeathHistory: [deathRecord, ...existingHistory].slice(0, 50),
+        gamification: {
+          level: lvlInfo.level,
+          levelTitle: lvlInfo.title,
+          totalXp: 0,
+          consistencyScore: 0,
+          hearts: maxH,
+          maxHearts: maxH,
+          xpLossTowardsHeart: 0,
+          perfectDaysCompleted: [],
+          lastDeathAt: now,
+        },
+      };
+
+      await purgeActiveDataForSuddenDeathInDb(currentUser.uid, updatedUser, DEFAULT_CATEGORY);
+      set({
+        habits: [],
+        logs: {},
+        categories: [DEFAULT_CATEGORY],
+        habitBreaks: [],
+        challenges: [],
+        user: updatedUser,
+      });
+    } finally {
+      isSuddenDeathRunning = false;
+    }
   },
 
   resetEntireAccount: async () => {
     const { currentUser, user } = get();
     if (!currentUser) return;
     await resetEntireUserDataInDb(currentUser.uid);
+    try {
+      localStorage.removeItem('habitseen_starting_point_date');
+      localStorage.removeItem('hs_boot_cache_v1');
+    } catch {}
     set({
       habits: [],
+      habitsLoaded: true,
       logs: {},
+      logsLoaded: true,
       categories: [DEFAULT_CATEGORY],
       habitBreaks: [],
       challenges: [],
+      challengesLoaded: true,
       user: user
         ? {
-            ...user,
+            name: '',
+            age: 18,
+            relationStatus: 'prefer_not_to_say',
+            gender: 'other',
             isOnboarded: false,
+            suddenDeathHistory: [],
             gamification: {
               level: 1,
               levelTitle: 'Will Habit Initiate',
@@ -1913,6 +2022,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
               consistencyScore: 0,
               hearts: 5,
               maxHearts: 5,
+              xpLossTowardsHeart: 0,
               perfectDaysCompleted: [],
             },
           }
@@ -1920,7 +2030,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     });
   },
 
-  resetStore: () =>
+  resetStore: () => {
+    try {
+      localStorage.removeItem('hs_boot_cache_v1');
+    } catch {}
     set({
       currentUser: null,
       authLoading: false,
@@ -1930,8 +2043,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
       syncError: null,
       categories: [DEFAULT_CATEGORY],
       habits: [],
+      habitsLoaded: false,
       logs: {},
+      logsLoaded: false,
       habitBreaks: [],
       challenges: [],
-    }),
+      challengesLoaded: false,
+    });
+  },
 }));

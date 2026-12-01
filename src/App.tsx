@@ -1,17 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './services/firebase';
 import { useAppStore } from './stores/useAppStore';
-import { LandingPage } from './components/auth/LandingPage';
 import { Navbar } from './components/navigation/Navbar';
 import { BottomNav } from './components/navigation/BottomNav';
-import { OnboardingModal } from './components/onboarding/OnboardingModal';
 import { HabitsView } from './components/habits/HabitsView';
-import { ChallengesView } from './components/challenges/ChallengesView';
-import { HabitBreakHub } from './components/habit-break/HabitBreakHub';
-import { OverallAnalyticsView } from './components/analytics/OverallAnalyticsView';
-import { CreateHabitModal } from './components/habit-creation/CreateHabitModal';
-import { HabitDetailsModal } from './components/analytics/HabitDetailsModal';
 import { Habit, FrequencyType } from './types/habit';
 import {
   subscribeUserProfile,
@@ -22,23 +15,66 @@ import {
   subscribeChallenges,
 } from './services/firestoreService';
 import { InstallPromptBanner } from './components/pwa/InstallPromptBanner';
-import { ProfileModal } from './components/profile/ProfileModal';
-import { ZeroVitalityPurgeModal } from './components/gamification/ZeroVitalityPurgeModal';
 import { DashboardFooter } from './components/navigation/DashboardFooter';
-import { AchievementsModal } from './components/achievements/AchievementsModal';
-import { MotivationalReelsModal } from './components/reels/MotivationalReelsModal';
-import { BrandLegalModal, BrandLegalTab } from './components/brand/BrandLegalModal';
+import type { BrandLegalTab } from './components/brand/BrandLegalModal';
 import { isModalHandlingPopState, closeTopModal } from './components/ui/Modal';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Button } from './components/ui/Button';
-import { AlertCircle, RefreshCw, WifiOff } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { StartupAnchorSplash } from './components/startup/StartupAnchorSplash';
-import { syncChangedReels } from './utils/motivationalReels';
-import Lenis from 'lenis';
-import 'lenis/dist/lenis.css';
+
+// Lazy-load secondary views and modals to cut initial JS bundle parse time on cold app launch
+const LandingPage = lazy(() =>
+  import('./components/auth/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const ZeroVitalityPurgeModal = lazy(() =>
+  import('./components/gamification/ZeroVitalityPurgeModal').then((m) => ({
+    default: m.ZeroVitalityPurgeModal,
+  }))
+);
+const ChallengesView = lazy(() =>
+  import('./components/challenges/ChallengesView').then((m) => ({ default: m.ChallengesView }))
+);
+const HabitBreakHub = lazy(() =>
+  import('./components/habit-break/HabitBreakHub').then((m) => ({ default: m.HabitBreakHub }))
+);
+const OverallAnalyticsView = lazy(() =>
+  import('./components/analytics/OverallAnalyticsView').then((m) => ({
+    default: m.OverallAnalyticsView,
+  }))
+);
+const CreateHabitModal = lazy(() =>
+  import('./components/habit-creation/CreateHabitModal').then((m) => ({
+    default: m.CreateHabitModal,
+  }))
+);
+const HabitDetailsModal = lazy(() =>
+  import('./components/analytics/HabitDetailsModal').then((m) => ({
+    default: m.HabitDetailsModal,
+  }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/profile/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const AchievementsModal = lazy(() =>
+  import('./components/achievements/AchievementsModal').then((m) => ({
+    default: m.AchievementsModal,
+  }))
+);
+const MotivationalReelsModal = lazy(() =>
+  import('./components/reels/MotivationalReelsModal').then((m) => ({
+    default: m.MotivationalReelsModal,
+  }))
+);
+const BrandLegalModal = lazy(() =>
+  import('./components/brand/BrandLegalModal').then((m) => ({ default: m.BrandLegalModal }))
+);
 
 type AppTab = 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
 
@@ -65,7 +101,10 @@ export const App: React.FC = () => {
     recalculateGamificationAudit,
     user,
     habits,
+    habitsLoaded,
+    logsLoaded,
     challenges,
+    challengesLoaded,
     selectedDate,
   } = useAppStore();
 
@@ -213,8 +252,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser || !user?.isOnboarded) return;
     const timer = setTimeout(() => {
-      void syncChangedReels();
-    }, 5000);
+      void import('./utils/motivationalReels')
+        .then((m) => m.syncChangedReels())
+        .catch(() => {});
+    }, 8000);
     return () => clearTimeout(timer);
   }, [currentUser, user?.isOnboarded]);
 
@@ -265,31 +306,44 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Initialize Lenis buttery smooth scroll
+  // Initialize Lenis smooth scroll ONLY on desktop browsers (Android native WebView scrolling is hardware-accelerated without 60fps JS RAF overhead)
   useEffect(() => {
-    const lenis = new Lenis({
-      duration: 0.9,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      orientation: 'vertical',
-      gestureOrientation: 'vertical',
-      smoothWheel: true,
-      touchMultiplier: 1.2,
-    });
+    if (Capacitor.isNativePlatform()) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) return;
 
-    let rafId: number;
-    function raf(time: number) {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-    rafId = requestAnimationFrame(raf);
+    let cancelled = false;
+    let rafId = 0;
+    let lenisInstance: any = null;
+
+    Promise.all([import('lenis'), import('lenis/dist/lenis.css')])
+      .then(([mod]) => {
+        if (cancelled) return;
+        const LenisCtor = mod.default;
+        lenisInstance = new LenisCtor({
+          duration: 0.9,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          orientation: 'vertical',
+          gestureOrientation: 'vertical',
+          smoothWheel: true,
+          touchMultiplier: 1.2,
+        });
+
+        const raf = (time: number) => {
+          lenisInstance?.raf(time);
+          rafId = requestAnimationFrame(raf);
+        };
+        rafId = requestAnimationFrame(raf);
+      })
+      .catch(() => {});
 
     return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      lenisInstance?.destroy?.();
     };
   }, []);
 
-  // Splash screen safety timer: if cloud connection exceeds 4.5s, surface offline/retry controls
+  // Splash screen safety timer: if cloud connection exceeds 2.5s, surface offline/retry controls
   useEffect(() => {
     const isConnecting = authLoading || (Boolean(currentUser) && profileLoading);
     if (!isConnecting) {
@@ -299,7 +353,7 @@ export const App: React.FC = () => {
 
     const timer = setTimeout(() => {
       setSplashTimedOut(true);
-    }, 4500);
+    }, 2500);
 
     return () => clearTimeout(timer);
   }, [authLoading, currentUser, profileLoading]);
@@ -418,11 +472,12 @@ export const App: React.FC = () => {
     setProfileStatus,
   ]);
 
-  // Midnight rollover enforcement effect: checks past unlogged days and enforces -1 Heart per 350 XP lost
+  // Midnight rollover enforcement effect: ONLY runs after initial habits, logs & challenges have hydrated
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !user?.isOnboarded || !habitsLoaded || !logsLoaded || !challengesLoaded) {
+      return;
+    }
 
-    // Run check on load / authentication
     checkAndEnforceMidnightRollover();
 
     // Schedule check at 12:00:02 AM every midnight
@@ -456,18 +511,36 @@ export const App: React.FC = () => {
       clearTimeout(timerId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [currentUser, checkAndEnforceMidnightRollover]);
+  }, [
+    currentUser,
+    user?.isOnboarded,
+    habitsLoaded,
+    logsLoaded,
+    challengesLoaded,
+    checkAndEnforceMidnightRollover,
+  ]);
 
-  // Gamification self-healing audit: removes orphaned XP & Hearts from deleted test habits/challenges
+  // Gamification self-healing audit: ONLY runs after collections finish initial hydration
   useEffect(() => {
-    if (!currentUser || !user) return;
+    if (!currentUser || !user?.isOnboarded || !habitsLoaded || !logsLoaded || !challengesLoaded) {
+      return;
+    }
     const timer = setTimeout(() => {
       recalculateGamificationAudit();
     }, 1200);
     return () => clearTimeout(timer);
-  }, [currentUser, habits.length, challenges.length, recalculateGamificationAudit]);
+  }, [
+    currentUser,
+    user?.isOnboarded,
+    habitsLoaded,
+    logsLoaded,
+    challengesLoaded,
+    habits.length,
+    challenges.length,
+    recalculateGamificationAudit,
+  ]);
 
-  // Startup Splash Screen with 1st Nov Anchor, Anime Quotes & Manual User "Proceed" Button
+  // Startup Splash Screen with Anchor Date, Anime Quotes & Manual User "Proceed" Button
   if (!userProceeded || authLoading || (currentUser && profileLoading)) {
     return (
       <StartupAnchorSplash
@@ -490,23 +563,43 @@ export const App: React.FC = () => {
 
   // If NOT authenticated, strictly display the Landing Page
   if (!currentUser) {
-    return <LandingPage />;
+    return (
+      <Suspense fallback={<div className="min-h-dvh bg-canvas" />}>
+        <LandingPage />
+      </Suspense>
+    );
   }
 
   const isOnboardingActive =
     Boolean(currentUser) &&
     (profileStatus === 'missing' || (profileStatus === 'exists' && user?.isOnboarded === false));
 
+  const showZeroVitalityPurge =
+    Boolean(currentUser) &&
+    Boolean(user?.isOnboarded) &&
+    habitsLoaded &&
+    logsLoaded &&
+    typeof user?.gamification?.hearts === 'number' &&
+    user.gamification.hearts <= 0;
+
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col selection:bg-primary selection:text-white">
       {/* PWA 1-TAP INSTALLATION PROMPT */}
       <InstallPromptBanner />
 
-      {/* ONBOARDING MODAL (Pops if user has not completed onboarding in Firestore) */}
-      <OnboardingModal />
+      {/* ONBOARDING MODAL (Pops only when user has not completed onboarding in Firestore) */}
+      {isOnboardingActive && (
+        <Suspense fallback={null}>
+          <OnboardingModal />
+        </Suspense>
+      )}
 
       {/* SUDDEN DEATH 0-LIVES 10S COUNTDOWN PURGE MODAL */}
-      <ZeroVitalityPurgeModal />
+      {showZeroVitalityPurge && (
+        <Suspense fallback={null}>
+          <ZeroVitalityPurgeModal />
+        </Suspense>
+      )}
 
       {/* TOP DESKTOP & MOBILE NAVBAR */}
       <Navbar
@@ -567,14 +660,24 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeTab === 'challenges' && <ChallengesView />}
+          {activeTab === 'challenges' && (
+            <Suspense fallback={<div className="py-12 text-center text-xs text-stone">Loading challenges...</div>}>
+              <ChallengesView />
+            </Suspense>
+          )}
 
-          {activeTab === 'breaks' && <HabitBreakHub />}
+          {activeTab === 'breaks' && (
+            <Suspense fallback={<div className="py-12 text-center text-xs text-stone">Loading quit timers...</div>}>
+              <HabitBreakHub />
+            </Suspense>
+          )}
 
           {activeTab === 'analytics' && (
-            <OverallAnalyticsView
-              onOpenHabitDetails={(habit) => setInspectedHabit(habit)}
-            />
+            <Suspense fallback={<div className="py-12 text-center text-xs text-stone">Loading analytics...</div>}>
+              <OverallAnalyticsView
+                onOpenHabitDetails={(habit) => setInspectedHabit(habit)}
+              />
+            </Suspense>
           )}
         </ErrorBoundary>
       </main>
@@ -604,59 +707,83 @@ export const App: React.FC = () => {
       )}
 
       {/* USER PROFILE MODAL */}
-      <ProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        onOpenAchievements={() => setIsAchievementsOpen(true)}
-        onOpenBrandLegal={(tab) => {
-          setBrandLegalTab(tab);
-          setIsBrandLegalOpen(true);
-        }}
-      />
+      {isProfileOpen && (
+        <Suspense fallback={null}>
+          <ProfileModal
+            isOpen={isProfileOpen}
+            onClose={() => setIsProfileOpen(false)}
+            onOpenAchievements={() => setIsAchievementsOpen(true)}
+            onOpenBrandLegal={(tab) => {
+              setBrandLegalTab(tab);
+              setIsBrandLegalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* 100 HARDCORE ACHIEVEMENTS MODAL */}
-      <AchievementsModal
-        isOpen={isAchievementsOpen}
-        onClose={() => setIsAchievementsOpen(false)}
-      />
+      {isAchievementsOpen && (
+        <Suspense fallback={null}>
+          <AchievementsModal
+            isOpen={isAchievementsOpen}
+            onClose={() => setIsAchievementsOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      {/* MOTIVATIONAL REELS PLAYER MODAL (47 HIGH-ENERGY DISCIPLINE CLIPS) */}
-      <MotivationalReelsModal
-        isOpen={isReelsOpen}
-        onClose={() => setIsReelsOpen(false)}
-      />
+      {/* MOTIVATIONAL REELS PLAYER MODAL */}
+      {isReelsOpen && (
+        <Suspense fallback={null}>
+          <MotivationalReelsModal
+            isOpen={isReelsOpen}
+            onClose={() => setIsReelsOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* ARIGATO LABS COMPANY & LEGAL MODAL */}
-      <BrandLegalModal
-        isOpen={isBrandLegalOpen}
-        initialTab={brandLegalTab}
-        onClose={() => setIsBrandLegalOpen(false)}
-      />
+      {isBrandLegalOpen && (
+        <Suspense fallback={null}>
+          <BrandLegalModal
+            isOpen={isBrandLegalOpen}
+            initialTab={brandLegalTab}
+            onClose={() => setIsBrandLegalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* CREATE & EDIT HABIT WIZARD MODAL */}
-      <CreateHabitModal
-        isOpen={isCreateHabitOpen}
-        habitToEdit={editingHabit}
-        initialFrequencyType={createHabitInitialFrequency}
-        initialDate={selectedDate}
-        onClose={() => {
-          setIsCreateHabitOpen(false);
-          setEditingHabit(null);
-          setCreateHabitInitialFrequency(undefined);
-        }}
-      />
+      {isCreateHabitOpen && (
+        <Suspense fallback={null}>
+          <CreateHabitModal
+            isOpen={isCreateHabitOpen}
+            habitToEdit={editingHabit}
+            initialFrequencyType={createHabitInitialFrequency}
+            initialDate={selectedDate}
+            onClose={() => {
+              setIsCreateHabitOpen(false);
+              setEditingHabit(null);
+              setCreateHabitInitialFrequency(undefined);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* HABIT DETAILS & STATISTICS MODAL */}
-      <HabitDetailsModal
-        habit={inspectedHabit}
-        isOpen={Boolean(inspectedHabit)}
-        onClose={() => setInspectedHabit(null)}
-        onEdit={(habit) => {
-          setInspectedHabit(null);
-          setEditingHabit(habit);
-          setIsCreateHabitOpen(true);
-        }}
-      />
+      {Boolean(inspectedHabit) && (
+        <Suspense fallback={null}>
+          <HabitDetailsModal
+            habit={inspectedHabit}
+            isOpen={Boolean(inspectedHabit)}
+            onClose={() => setInspectedHabit(null)}
+            onEdit={(habit) => {
+              setInspectedHabit(null);
+              setEditingHabit(habit);
+              setIsCreateHabitOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* DOUBLE-BACK EXIT TOAST */}
       {showExitToast && (
