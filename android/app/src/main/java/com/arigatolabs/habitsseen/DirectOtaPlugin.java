@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import androidx.core.content.pm.PackageInfoCompat;
+import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -47,10 +48,13 @@ public class DirectOtaPlugin extends Plugin {
     private static final String OTA_PREFS_NAME = "habitseen_ota_prefs";
     private static final String KEY_NATIVE_VERSION_CODE = "native_version_code";
     private static final String KEY_NATIVE_VERSION_NAME = "native_version_name";
+    private static final String KEY_NATIVE_LAST_UPDATE_TIME = "native_last_update_time";
     private static final String KEY_ACTIVE_BUNDLE_ID = "active_bundle_id";
     private static final String KEY_ACTIVE_VERSION = "active_version";
     private static final String KEY_ACTIVE_COMMIT = "active_commit";
     private static final String KEY_ACTIVE_CHECKSUM = "active_checksum";
+    private static final String KEY_ACTIVE_VERIFIED = "active_verified";
+    private static final String KEY_ACTIVE_BOOT_ATTEMPTS = "active_boot_attempts";
     private static final String KEY_PENDING_BUNDLE_ID = "pending_bundle_id";
     private static final String KEY_PENDING_VERSION = "pending_version";
     private static final String KEY_PENDING_COMMIT = "pending_commit";
@@ -71,6 +75,7 @@ public class DirectOtaPlugin extends Plugin {
         Pattern.CASE_INSENSITIVE
     );
 
+    private static final AtomicBoolean bootConfirmed = new AtomicBoolean(false);
     private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean downloadCancelled = new AtomicBoolean(false);
     private final AtomicBoolean downloadRunning = new AtomicBoolean(false);
@@ -81,6 +86,7 @@ public class DirectOtaPlugin extends Plugin {
      */
     public static void prepareActiveBundleOnLaunch(final Context context) {
         if (context == null) return;
+        bootConfirmed.set(false);
         try {
             final SharedPreferences otaPrefs = context.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
             final SharedPreferences capWebPrefs = context.getSharedPreferences(WebView.WEBVIEW_PREFS_NAME, Context.MODE_PRIVATE);
@@ -88,9 +94,10 @@ public class DirectOtaPlugin extends Plugin {
 
             final long storedCode = otaPrefs.getLong(KEY_NATIVE_VERSION_CODE, -1L);
             final String storedName = otaPrefs.getString(KEY_NATIVE_VERSION_NAME, "");
+            final long storedUpdateTime = otaPrefs.getLong(KEY_NATIVE_LAST_UPDATE_TIME, -1L);
 
-            // Fresh install or upgraded APK binary: wipe any stale OTA state so the new APK builtin runs cleanly
-            if (storedCode != nativeVer.code || !nativeVer.name.equals(storedName)) {
+            // Fresh install or upgraded/reinstalled APK binary: wipe any stale OTA state so the new APK builtin runs cleanly
+            if (storedCode != nativeVer.code || !nativeVer.name.equals(storedName) || storedUpdateTime != nativeVer.lastUpdateTime) {
                 Log.i(TAG, "Native binary changed (" + storedCode + " -> " + nativeVer.code + "); resetting OTA state.");
                 clearAllOtaStateAndFiles(context, otaPrefs, capWebPrefs, nativeVer);
                 return;
@@ -114,6 +121,8 @@ public class DirectOtaPlugin extends Plugin {
                             .putString(KEY_ACTIVE_VERSION, pVer)
                             .putString(KEY_ACTIVE_COMMIT, pCommit)
                             .putString(KEY_ACTIVE_CHECKSUM, pSum)
+                            .putBoolean(KEY_ACTIVE_VERIFIED, false)
+                            .putInt(KEY_ACTIVE_BOOT_ATTEMPTS, 0)
                             .remove(KEY_PENDING_BUNDLE_ID)
                             .remove(KEY_PENDING_VERSION)
                             .remove(KEY_PENDING_COMMIT)
@@ -128,11 +137,25 @@ public class DirectOtaPlugin extends Plugin {
                 }
             }
 
-            // Ensure active bundle path and Capgo bundle metadata match and stay protected from autoReset/checkRevert
+            // Ensure active bundle path and Capgo bundle metadata match and rollback broken unverified bundles automatically
             final String activeId = otaPrefs.getString(KEY_ACTIVE_BUNDLE_ID, "");
             if (activeId != null && !activeId.isEmpty()) {
+                final boolean verified = otaPrefs.getBoolean(KEY_ACTIVE_VERIFIED, false);
+                final int bootAttempts = otaPrefs.getInt(KEY_ACTIVE_BOOT_ATTEMPTS, 0);
                 final File activeDir = new File(new File(filesDir, CAPGO_VERSIONS_DIR), activeId);
+
+                if (!verified && bootAttempts >= 2) {
+                    Log.w(TAG, "OTA bundle failed repeated unverified boots (" + activeId + "); rolling back to builtin.");
+                    deleteRecursively(activeDir);
+                    clearActiveKeys(otaPrefs);
+                    resetCapgoToBuiltin(capWebPrefs);
+                    return;
+                }
+
                 if (validateBundleDirectory(activeDir)) {
+                    if (!verified) {
+                        otaPrefs.edit().putInt(KEY_ACTIVE_BOOT_ATTEMPTS, bootAttempts + 1).commit();
+                    }
                     final String activeVer = otaPrefs.getString(KEY_ACTIVE_VERSION, "1.0.0");
                     final String activeSum = otaPrefs.getString(KEY_ACTIVE_CHECKSUM, "");
                     writeCapgoSuccessPrefs(capWebPrefs, activeId, activeVer, activeSum, activeDir.getAbsolutePath(), nativeVer.code);
@@ -147,6 +170,53 @@ public class DirectOtaPlugin extends Plugin {
         } catch (final Throwable t) {
             Log.e(TAG, "prepareActiveBundleOnLaunch failed cleanly, keeping safe state", t);
         }
+    }
+
+    /**
+     * If an unverified OTA bundle fails to mount React (#root remains empty) within 8 seconds,
+     * automatically rolls back to the built-in APK bundle and restarts MainActivity cleanly.
+     */
+    public static void armBootWatchdogIfNeeded(final BridgeActivity activity) {
+        if (activity == null) return;
+        try {
+            final SharedPreferences otaPrefs = activity.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+            final String activeId = otaPrefs.getString(KEY_ACTIVE_BUNDLE_ID, "");
+            final boolean verified = otaPrefs.getBoolean(KEY_ACTIVE_VERIFIED, false);
+            if (activeId == null || activeId.isEmpty() || verified) {
+                return;
+            }
+
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    if (bootConfirmed.get() || activity.isFinishing() || activity.isDestroyed()) {
+                        return;
+                    }
+                    if (activity.getBridge() == null || activity.getBridge().getWebView() == null) {
+                        return;
+                    }
+                    activity.getBridge().getWebView().evaluateJavascript(
+                        "(function(){var r=document.getElementById('root');return r&&r.children.length>0?'1':'0';})()",
+                        (result) -> {
+                            if (bootConfirmed.get()) return;
+                            if ("\"1\"".equals(result) || "1".equals(result)) {
+                                bootConfirmed.set(true);
+                                otaPrefs.edit().putBoolean(KEY_ACTIVE_VERIFIED, true).putInt(KEY_ACTIVE_BOOT_ATTEMPTS, 0).commit();
+                                return;
+                            }
+                            Log.e(TAG, "OTA boot watchdog detected blank/white screen for bundle " + activeId + "; rolling back to builtin.");
+                            final SharedPreferences capWebPrefs = activity.getSharedPreferences(WebView.WEBVIEW_PREFS_NAME, Context.MODE_PRIVATE);
+                            clearActiveKeys(otaPrefs);
+                            resetCapgoToBuiltin(capWebPrefs);
+                            cleanupDirectoryContents(new File(activity.getFilesDir(), CAPGO_VERSIONS_DIR));
+                            try {
+                                activity.getBridge().getWebView().clearCache(false);
+                            } catch (final Exception ignored) {}
+                            relaunchMainActivity(activity);
+                        }
+                    );
+                } catch (final Throwable ignored) {}
+            }, 8000L);
+        } catch (final Throwable ignored) {}
     }
 
     @PluginMethod
@@ -340,6 +410,8 @@ public class DirectOtaPlugin extends Plugin {
                 .putString(KEY_ACTIVE_VERSION, version)
                 .putString(KEY_ACTIVE_COMMIT, commitSha)
                 .putString(KEY_ACTIVE_CHECKSUM, checksum)
+                .putBoolean(KEY_ACTIVE_VERIFIED, false)
+                .putInt(KEY_ACTIVE_BOOT_ATTEMPTS, 0)
                 .remove(KEY_PENDING_BUNDLE_ID)
                 .remove(KEY_PENDING_VERSION)
                 .remove(KEY_PENDING_COMMIT)
@@ -418,6 +490,16 @@ public class DirectOtaPlugin extends Plugin {
         } catch (final Exception e) {
             call.reject("Failed to reset to builtin: " + e.getMessage(), e);
         }
+    }
+
+    @PluginMethod
+    public void markBootHealthy(final PluginCall call) {
+        bootConfirmed.set(true);
+        try {
+            final SharedPreferences otaPrefs = getContext().getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+            otaPrefs.edit().putBoolean(KEY_ACTIVE_VERIFIED, true).putInt(KEY_ACTIVE_BOOT_ATTEMPTS, 0).commit();
+        } catch (final Exception ignored) {}
+        call.resolve();
     }
 
     private String downloadZipWithRetries(final String urlStr, final File zipFile, final String expectedChecksum)
@@ -715,6 +797,7 @@ public class DirectOtaPlugin extends Plugin {
             .clear()
             .putLong(KEY_NATIVE_VERSION_CODE, nativeVer.code)
             .putString(KEY_NATIVE_VERSION_NAME, nativeVer.name)
+            .putLong(KEY_NATIVE_LAST_UPDATE_TIME, nativeVer.lastUpdateTime)
             .commit();
         resetCapgoToBuiltin(capWebPrefs);
         cleanupDirectoryContents(new File(ctx.getFilesDir(), CAPGO_VERSIONS_DIR));
@@ -729,6 +812,8 @@ public class DirectOtaPlugin extends Plugin {
             .remove(KEY_ACTIVE_VERSION)
             .remove(KEY_ACTIVE_COMMIT)
             .remove(KEY_ACTIVE_CHECKSUM)
+            .remove(KEY_ACTIVE_VERIFIED)
+            .remove(KEY_ACTIVE_BOOT_ATTEMPTS)
             .commit();
     }
 
@@ -750,16 +835,19 @@ public class DirectOtaPlugin extends Plugin {
         final PackageInfo pInfo = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
         final long code = PackageInfoCompat.getLongVersionCode(pInfo);
         final String name = pInfo.versionName != null ? pInfo.versionName : "";
-        return new NativeVersionInfo(code, name);
+        final long lastUpdateTime = pInfo.lastUpdateTime;
+        return new NativeVersionInfo(code, name, lastUpdateTime);
     }
 
     private static final class NativeVersionInfo {
         final long code;
         final String name;
+        final long lastUpdateTime;
 
-        NativeVersionInfo(final long code, final String name) {
+        NativeVersionInfo(final long code, final String name, final long lastUpdateTime) {
             this.code = code;
             this.name = name;
+            this.lastUpdateTime = lastUpdateTime;
         }
     }
 

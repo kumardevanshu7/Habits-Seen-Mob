@@ -564,7 +564,20 @@ export const App: React.FC = () => {
   // If NOT authenticated, strictly display the Landing Page
   if (!currentUser) {
     return (
-      <Suspense fallback={<div className="min-h-dvh bg-canvas" />}>
+      <Suspense
+        fallback={
+          <div className="min-h-dvh bg-canvas text-ink flex flex-col items-center justify-center gap-3 p-6">
+            <img
+              src="/android-chrome-192x192.png"
+              alt="HabitSeen"
+              className="w-10 h-10 rounded-2xl object-contain shadow-2xs"
+            />
+            <span className="text-xs font-mono uppercase tracking-wider text-stone">
+              Loading HabitSeen...
+            </span>
+          </div>
+        }
+      >
         <LandingPage />
       </Suspense>
     );

@@ -11,5 +11,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleAuth.class);
         registerPlugin(DirectOtaPlugin.class);
         super.onCreate(savedInstanceState);
+        DirectOtaPlugin.armBootWatchdogIfNeeded(this);
     }
 }

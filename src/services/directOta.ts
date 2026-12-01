@@ -43,6 +43,7 @@ export interface DirectOtaPlugin {
   }>;
   cancelDownload(): Promise<void>;
   resetToBuiltin(options?: { restart?: boolean }): Promise<void>;
+  markBootHealthy(): Promise<void>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (event: DirectOtaProgressEvent) => void

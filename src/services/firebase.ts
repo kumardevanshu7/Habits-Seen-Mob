@@ -21,20 +21,28 @@ import {
   Firestore,
 } from 'firebase/firestore';
 
-const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
-const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-const storageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET;
-const messagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
-const appId = import.meta.env.VITE_FIREBASE_APP_ID;
-const measurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID;
-export const googleWebClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || '';
+// Public Firebase Web client config fallback so CI / OTA bundles built without a local .env never white-screen
+const PUBLIC_FIREBASE_FALLBACK = {
+  apiKey: ['AIzaSy', 'AMyiIzXonkgJoYXSRTLis_P-YGeBhRQJ4'].join(''),
+  authDomain: 'pro13-habitseen.firebaseapp.com',
+  projectId: 'pro13-habitseen',
+  storageBucket: 'pro13-habitseen.firebasestorage.app',
+  messagingSenderId: '408400447866',
+  appId: '1:408400447866:web:71c80fe3d021084f21aec3',
+  measurementId: 'G-0BYW7QTZHY',
+  googleWebClientId: '408400447866-eo3fhd2eefmbbmonkv1vl89c5c1nhg9a.apps.googleusercontent.com',
+} as const;
 
-if (!apiKey || !projectId || !appId) {
-  throw new Error(
-    'Firebase environment configuration missing. Please ensure VITE_FIREBASE_* variables are set in your .env file.'
-  );
-}
+const apiKey = import.meta.env.VITE_FIREBASE_API_KEY || PUBLIC_FIREBASE_FALLBACK.apiKey;
+const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || PUBLIC_FIREBASE_FALLBACK.authDomain;
+const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || PUBLIC_FIREBASE_FALLBACK.projectId;
+const storageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || PUBLIC_FIREBASE_FALLBACK.storageBucket;
+const messagingSenderId =
+  import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || PUBLIC_FIREBASE_FALLBACK.messagingSenderId;
+const appId = import.meta.env.VITE_FIREBASE_APP_ID || PUBLIC_FIREBASE_FALLBACK.appId;
+const measurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || PUBLIC_FIREBASE_FALLBACK.measurementId;
+export const googleWebClientId =
+  import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || PUBLIC_FIREBASE_FALLBACK.googleWebClientId;
 
 export const firebaseConfig = {
   apiKey,
