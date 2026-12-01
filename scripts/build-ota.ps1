@@ -75,5 +75,5 @@ $releaseApk = Join-Path $Root "android\app\build\outputs\apk\release\HabitSeen.a
 $debugApk = Join-Path $Root "android\app\build\outputs\apk\debug\HabitSeen.apk"
 $sourceApk = if (Test-Path $releaseApk) { $releaseApk } else { $debugApk }
 
-Copy-Item -Path $sourceApk -Destination (Join-Path $manifestDir "app-release.apk") -Force
-Write-Host "Copied signed APK to public/apk/app-release.apk and $debugApk"
+Copy-Item -Path $sourceApk -Destination $debugApk -Force
+Write-Host "Updated signed APK at $debugApk (manifest updated in public/apk/version.json)"
