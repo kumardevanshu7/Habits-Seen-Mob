@@ -7,7 +7,9 @@ import com.codetrixstudio.capacitor.GoogleAuth.GoogleAuth;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        DirectOtaPlugin.prepareActiveBundleOnLaunch(this);
         registerPlugin(GoogleAuth.class);
+        registerPlugin(DirectOtaPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

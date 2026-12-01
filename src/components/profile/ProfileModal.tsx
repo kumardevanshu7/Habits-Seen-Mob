@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -85,13 +85,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     updateInfo,
     updateError,
     downloadProgress,
+    downloadStageText,
+    diagnostics,
     isRestarting,
     isRestartModalOpen,
     setRestartModalOpen: setIsRestartModalOpen,
+    syncNativeStatus,
     checkUpdates: handleCheckForUpdates,
     startLiveDownload,
+    cancelDownload: handleCancelDownload,
     restartToApply: handleRestartNow,
   } = useUpdateStore();
+
+  useEffect(() => {
+    if (isOpen) {
+      syncNativeStatus();
+    }
+  }, [isOpen, syncNativeStatus]);
 
   const handleStartLiveDownload = async () => {
     if (!updateInfo) return;
@@ -628,8 +638,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <ArrowUpCircle size={18} />
                 </div>
                 <div>
-                  <h4 className="font-display font-bold text-sm text-ink">
-                    App Updates
+                  <h4 className="font-display font-bold text-sm text-ink flex items-center gap-1.5">
+                    <span>App Updates</span>
+                    {diagnostics?.engine === 'direct' && (
+                      <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        Direct OTA
+                      </span>
+                    )}
                   </h4>
                   <p className="text-[11px] text-mute">
                     Live OTA & GitHub Releases
@@ -756,12 +771,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             {/* STATUS: DOWNLOADING LIVE ANIMATION */}
             {updateStatus === 'downloading' && (
               <div className="p-4 bg-gradient-to-br from-primary/5 via-primary/10 to-transparent border border-primary/20 rounded-xl space-y-3 animate-in fade-in duration-300">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2 text-primary font-bold">
-                    <ArrowDownCircle size={16} className="animate-bounce" />
-                    <span>Downloading Live Update Bundle...</span>
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <div className="flex items-center gap-2 text-primary font-bold min-w-0">
+                    <ArrowDownCircle size={16} className="animate-bounce shrink-0" />
+                    <span className="truncate">
+                      {downloadStageText || 'Downloading Live Update Bundle...'}
+                    </span>
                   </div>
-                  <span className="font-mono text-xs font-black text-primary">
+                  <span className="font-mono text-xs font-black text-primary shrink-0">
                     {downloadProgress}%
                   </span>
                 </div>
@@ -769,14 +786,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 {/* Glowing Animated Progress Bar */}
                 <div className="w-full bg-surface-bone rounded-full h-2.5 overflow-hidden p-0.5 border border-hairline">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-primary via-rose-500 to-amber-400 transition-all duration-300 shadow-sm"
-                    style={{ width: `${Math.max(6, downloadProgress)}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-primary via-rose-500 to-amber-400 transition-all duration-200 shadow-sm"
+                    style={{ width: `${Math.max(4, downloadProgress)}%` }}
                   />
                 </div>
 
-                <p className="text-[10px] text-mute text-center italic">
-                  Fetching updated bundle from GitHub... Download continues smoothly in background.
-                </p>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-mute">
+                  <span>Verifying &amp; staging cleanly in app storage</span>
+                  {diagnostics?.engine === 'direct' && (
+                    <button
+                      type="button"
+                      onClick={handleCancelDownload}
+                      className="text-rose-600 font-bold hover:underline cursor-pointer shrink-0"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

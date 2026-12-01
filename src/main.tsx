@@ -3,12 +3,29 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
-// Disable/clean up any PWA Service Workers on native WebView so OTA reloads never serve stale cache.
-// Note: CapacitorUpdater.notifyAppReady() is called inside App.tsx's mount useEffect (never before React renders)
-// so Capgo's automatic rollback stays armed if React ever fails to mount.
+// On native platforms:
+// 1. Immediately arm notifyAppReady() (before heavy React/Firebase init) so older Capgo APKs never time out & roll back.
+// 2. Purge any legacy PWA Service Workers and non-reel caches so OTA restarts never serve stale HTML/JS.
 if (Capacitor.isNativePlatform()) {
+  (async () => {
+    try {
+      const win = window as any;
+      // If Capgo injected __CAPGO_READY_GEN, wait briefly (max 150ms) for its nativePromise wrapper to attach loadGeneration
+      if (typeof win.__CAPGO_READY_GEN !== 'undefined' && !win.__capgoReadyBridge) {
+        const started = Date.now();
+        while (!win.__capgoReadyBridge && Date.now() - started < 150) {
+          await new Promise((r) => setTimeout(r, 15));
+        }
+      }
+      await CapacitorUpdater.notifyAppReady();
+    } catch {
+      // Ignore if running under DirectOta or web fallback
+    }
+  })();
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .getRegistrations()

@@ -2,6 +2,30 @@
 
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Capacitor } from '@capacitor/core';
+import {
+  DirectOta,
+  DirectOtaProgressEvent,
+  DirectOtaStatus,
+  isDirectOtaAvailable,
+} from './directOta';
+
+export interface DownloadProgressDetails {
+  percent: number;
+  phase?: string;
+  downloadedBytes?: number;
+  totalBytes?: number;
+}
+
+export interface NativeOtaDiagnostics {
+  engine: 'direct' | 'capgo' | 'web';
+  runningCommit: string;
+  activeBundleId?: string;
+  activeVersion?: string;
+  activeCommit?: string;
+  pendingBundleId?: string;
+  pendingVersion?: string;
+  pendingCommit?: string;
+}
 
 export interface AppReleaseInfo {
   version: string;
@@ -128,14 +152,20 @@ export function compareVersions(v1: string, v2: string): number {
 
 function formatDownloadError(rawMessage?: string): string {
   const msg = rawMessage || '';
+  if (/download_cancelled/i.test(msg)) {
+    return 'Download cancelled.';
+  }
   if (/insufficient_disk_space/i.test(msg)) {
-    return 'Not enough phone storage space (~50 MB free space needed). Free up some space or download the full APK.';
+    return 'Not enough phone storage space free. Free up a little space or install the APK directly.';
   }
   if (/checksum/i.test(msg)) {
     return 'Update security verification failed. Please retry or download the full APK.';
   }
+  if (/integrity validation/i.test(msg)) {
+    return 'Downloaded package was incomplete or corrupted. Please tap Download again.';
+  }
   if (/timeout|timed out|socket/i.test(msg)) {
-    return 'Download timed out due to slow network. Please try again on Wi-Fi or download the full APK.';
+    return 'Download timed out on slow network. Tap Download again or switch to Wi-Fi.';
   }
   if (/low_mem_fail/i.test(msg)) {
     return 'Device memory ran low during download. Close other apps and retry.';
@@ -144,20 +174,68 @@ function formatDownloadError(rawMessage?: string): string {
 }
 
 async function getEffectiveBuildCommit(): Promise<string> {
-  if (Capacitor.isNativePlatform()) {
+  // Always trust CURRENT_BUILD_COMMIT baked into the running JS bundle Chromium is actually executing,
+  // because native bundle metadata can outpace or mismatch WebView reloads if a switch hasn't completed.
+  return CURRENT_BUILD_COMMIT;
+}
+
+export async function getNativeOtaDiagnostics(): Promise<NativeOtaDiagnostics> {
+  if (!Capacitor.isNativePlatform()) {
+    return {
+      engine: 'web',
+      runningCommit: CURRENT_BUILD_COMMIT,
+    };
+  }
+
+  if (isDirectOtaAvailable()) {
     try {
-      const cur = await CapacitorUpdater.current();
-      const bundleId = cur?.bundle?.id;
-      const bundleVersion = cur?.bundle?.version || '';
-      if (bundleId && bundleId !== 'builtin' && bundleVersion.includes('-')) {
-        const otaCommit = bundleVersion.split('-').slice(1).join('-').trim();
-        if (otaCommit) return otaCommit;
-      }
+      const status: DirectOtaStatus = await DirectOta.getStatus();
+      return {
+        engine: 'direct',
+        runningCommit: CURRENT_BUILD_COMMIT,
+        activeBundleId: status.activeBundleId || undefined,
+        activeVersion: status.activeVersion || undefined,
+        activeCommit: status.activeCommit || undefined,
+        pendingBundleId: status.pendingBundleId || undefined,
+        pendingVersion: status.pendingVersion || undefined,
+        pendingCommit: status.pendingCommit || undefined,
+      };
     } catch {
-      // Fallback to compile-time commit
+      return { engine: 'direct', runningCommit: CURRENT_BUILD_COMMIT };
     }
   }
-  return CURRENT_BUILD_COMMIT;
+
+  try {
+    const cur = await CapacitorUpdater.current();
+    const next = await CapacitorUpdater.getNextBundle().catch(() => null);
+    return {
+      engine: 'capgo',
+      runningCommit: CURRENT_BUILD_COMMIT,
+      activeBundleId: cur?.bundle?.id,
+      activeVersion: cur?.bundle?.version,
+      pendingBundleId: next?.id || undefined,
+      pendingVersion: next?.version || undefined,
+    };
+  } catch {
+    return { engine: 'capgo', runningCommit: CURRENT_BUILD_COMMIT };
+  }
+}
+
+export async function cancelLiveDownload(): Promise<void> {
+  if (isDirectOtaAvailable()) {
+    await DirectOta.cancelDownload().catch(() => {});
+  }
+}
+
+export async function resetToBuiltinBundle(): Promise<void> {
+  if (isDirectOtaAvailable()) {
+    await DirectOta.resetToBuiltin({ restart: true });
+    return;
+  }
+  if (Capacitor.isNativePlatform()) {
+    await CapacitorUpdater.reset();
+    await CapacitorUpdater.reload();
+  }
 }
 
 /**
@@ -170,11 +248,12 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
     // 1. Check recent official GitHub Releases (no-store + cache-buster) so skipped intermediate
     // updates are bypassed cleanly and the newest complete release is always selected.
     let latestRelease: any = null;
+    let pendingUploadRelease: any = null;
     let releaseCheckError: string | null = null;
     const cacheBust = Date.now();
     try {
       const res = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=5&_ts=${cacheBust}`,
+        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8&_ts=${cacheBust}`,
         {
           cache: 'no-store',
           headers: {
@@ -186,16 +265,26 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
         const releases = await res.json();
         if (Array.isArray(releases)) {
           const validReleases = releases.filter((r: any) => !r.draft && !r.prerelease);
+          const newest = validReleases[0] || null;
+          const withBundle = validReleases.find(
+            (r: any) =>
+              Array.isArray(r.assets) &&
+              r.assets.some((a: any) => a.name?.toLowerCase() === 'bundle.zip')
+          );
+
+          // If the very latest release was created moments ago and bundle.zip is still uploading
+          // while an older release already has bundle.zip, avoid falsely presenting the stale one.
+          if (newest && withBundle && newest.id !== withBundle.id) {
+            const newestTag = (newest.tag_name || '').replace(/^v/i, '').trim();
+            if (isReleaseNewer(newestTag, CURRENT_APP_VERSION, activeCommit)) {
+              pendingUploadRelease = newest;
+            }
+          }
+
           latestRelease =
-            validReleases.find(
-              (r: any) =>
-                Array.isArray(r.assets) &&
-                r.assets.some((a: any) => a.name?.toLowerCase() === 'bundle.zip')
-            ) ||
-            validReleases.find(
-              (r: any) => Array.isArray(r.assets) && r.assets.length > 0
-            ) ||
-            validReleases[0] ||
+            withBundle ||
+            validReleases.find((r: any) => Array.isArray(r.assets) && r.assets.length > 0) ||
+            newest ||
             null;
         }
       } else if (res.status !== 404) {
@@ -206,6 +295,18 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
       }
     } catch (err: any) {
       releaseCheckError = err?.message || 'Could not reach GitHub Releases.';
+    }
+
+    if (pendingUploadRelease && !latestRelease?.assets?.some((a: any) => a.name?.toLowerCase() === 'bundle.zip')) {
+      const pendingTag = (pendingUploadRelease.tag_name || '').replace(/^v/i, '').trim();
+      return {
+        version: pendingTag || CURRENT_APP_VERSION,
+        name: pendingUploadRelease.name || `HabitSeen v${pendingTag}`,
+        notes: 'GitHub Actions is currently compiling the in-app live update bundle (~2 mins). Tap Check Updates again shortly.',
+        hasUpdate: false,
+        publishedAt: pendingUploadRelease.published_at || new Date().toISOString(),
+        isLiveUpdate: false,
+      };
     }
 
     if (latestRelease) {
@@ -311,22 +412,51 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
   }
 }
 
+async function cleanupStaleCapgoBundles(): Promise<void> {
+  try {
+    const cur = await CapacitorUpdater.current().catch(() => null);
+    const currentId = cur?.bundle?.id;
+    const listed = await CapacitorUpdater.list().catch(() => null);
+    const bundles = Array.isArray(listed?.bundles) ? listed.bundles : [];
+    for (const b of bundles) {
+      if (!b?.id || b.id === 'builtin' || b.id === currentId) continue;
+      if (b.status === 'error' || b.status === 'downloading' || b.status === 'pending') {
+        await CapacitorUpdater.delete({ id: b.id }).catch(() => {});
+      }
+    }
+  } catch {
+    // Non-fatal cleanup
+  }
+}
+
+function extractCommitFromVersion(version: string): string {
+  if (!version) return '';
+  const clean = version.replace(/^v/i, '').trim();
+  if (clean.includes('-')) {
+    return clean.split('-').slice(1).join('-').trim();
+  }
+  return '';
+}
+
 /**
- * Downloads and applies a Live OTA Update bundle without installing an APK.
- * Reports download progress via onProgress callback (0-100).
+ * Downloads and stages a Live OTA Update bundle without installing an APK.
+ * Uses DirectOtaPlugin (streaming HTTPS + integrity validation) when available in the APK,
+ * falling back cleanly to hardened CapacitorUpdater on older APKs.
  */
 export async function downloadLiveUpdate(
   bundleUrl: string,
   version: string,
   checksum?: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (details: DownloadProgressDetails) => void
 ): Promise<{ success: boolean; bundleId?: string; error?: string }> {
   let downloadListener: any = null;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
   try {
     // If running in browser (non-native), simulate progress for testing
     if (!Capacitor.isNativePlatform()) {
       for (let p = 10; p <= 100; p += 15) {
-        onProgress?.(p);
+        onProgress?.({ percent: p, phase: p === 100 ? 'ready' : 'downloading' });
         await new Promise((r) => setTimeout(r, 150));
       }
       return { success: true };
@@ -346,34 +476,85 @@ export async function downloadLiveUpdate(
       };
     }
 
-    if (onProgress) {
-      try {
-        downloadListener = await CapacitorUpdater.addListener('download', (event: any) => {
-          if (typeof event?.percent === 'number') {
-            onProgress(Math.min(100, Math.max(0, Math.round(event.percent))));
-          }
-        });
-      } catch (e) {
-        console.warn('Could not register download listener:', e);
-      }
+    const commitSha = extractCommitFromVersion(version);
+
+    // Preferred path: Native DirectOtaPlugin (zero WorkManager stalls, smooth byte progress, full asset validation)
+    if (isDirectOtaAvailable()) {
+      downloadListener = await DirectOta.addListener(
+        'downloadProgress',
+        (event: DirectOtaProgressEvent) => {
+          onProgress?.({
+            percent: Math.min(100, Math.max(0, Math.round(event.percent || 0))),
+            phase: event.phase,
+            downloadedBytes: event.downloadedBytes,
+            totalBytes: event.totalBytes,
+          });
+        }
+      );
+
+      const staged = await DirectOta.downloadAndStage({
+        url: bundleUrl,
+        version: version || 'latest',
+        checksum,
+        commitSha,
+      });
+
+      onProgress?.({ percent: 100, phase: 'ready' });
+      return { success: true, bundleId: staged.bundleId };
     }
 
-    // Download the bundle from GitHub Releases with mandatory checksum
-    const bundle = await CapacitorUpdater.download({
-      url: bundleUrl,
-      version: version || 'latest',
-      checksum,
+    // Legacy APK fallback: harden Capgo download with stale bundle cleanup + 50s stall watchdog
+    await cleanupStaleCapgoBundles();
+
+    let rejectOnStall: ((err: Error) => void) | null = null;
+    const stallPromise = new Promise<never>((_, reject) => {
+      rejectOnStall = reject;
     });
 
-    // Stage bundle to be activated cleanly upon next restart
+    const resetStallTimer = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        rejectOnStall?.(
+          new Error('Download timed out waiting on network response. Please retry or install the updated APK.')
+        );
+      }, 55_000);
+    };
+    resetStallTimer();
+
+    try {
+      downloadListener = await CapacitorUpdater.addListener('download', (event: any) => {
+        resetStallTimer();
+        if (typeof event?.percent === 'number') {
+          onProgress?.({
+            percent: Math.min(100, Math.max(0, Math.round(event.percent))),
+            phase: event.percent >= 71 ? 'extracting' : 'downloading',
+          });
+        }
+      });
+    } catch (e) {
+      console.warn('Could not register download listener:', e);
+    }
+
+    const bundle = await Promise.race([
+      CapacitorUpdater.download({
+        url: bundleUrl,
+        version: version || 'latest',
+        checksum,
+      }),
+      stallPromise,
+    ]);
+
+    if (stallTimer) clearTimeout(stallTimer);
+
     await CapacitorUpdater.next({ id: bundle.id });
 
-    onProgress?.(100);
+    onProgress?.({ percent: 100, phase: 'ready' });
     return { success: true, bundleId: bundle.id };
   } catch (err: any) {
     console.error('Failed to download live update bundle:', err);
     return { success: false, error: formatDownloadError(err?.message) };
   } finally {
+    if (stallTimer) clearTimeout(stallTimer);
     if (downloadListener && typeof downloadListener.remove === 'function') {
       Promise.resolve(downloadListener.remove()).catch(() => {});
     }
@@ -382,7 +563,8 @@ export async function downloadLiveUpdate(
 
 /**
  * Restarts the application to apply the downloaded Live Update.
- * Uses CapacitorUpdater.set({ id }) when bundleId is provided for reliable activation.
+ * Uses DirectOta.applyBundle for deterministic switching & clean relaunch when available,
+ * and falls back to CapacitorUpdater.set({ id }) on older APKs.
  */
 export async function restartApp(bundleId?: string | null): Promise<void> {
   if (Capacitor.isNativePlatform()) {
@@ -403,6 +585,12 @@ export async function restartApp(bundleId?: string | null): Promise<void> {
         );
       } catch {}
     }
+
+    if (isDirectOtaAvailable()) {
+      await DirectOta.applyBundle({ id: bundleId || '', restart: true });
+      return;
+    }
+
     if (bundleId) {
       await CapacitorUpdater.set({ id: bundleId });
     } else {
