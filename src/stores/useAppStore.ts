@@ -38,12 +38,13 @@ import {
   GAME_RULES,
 } from '../constants/gamification';
 import { hashSecurityAnswer } from '../utils/cryptoUtils';
-import { doc, getDoc } from 'firebase/firestore';
 import {
   FirebaseUser,
   db,
+  wipeLocalFirestoreAndCaches,
 } from '../services/firebase';
 import {
+  getServerUserProfile,
   saveUserProfileToDb,
   addCategoryToDb,
   updateCategoryInDb,
@@ -76,10 +77,15 @@ interface AppState {
   profileLoading: boolean;
   profileStatus: 'loading' | 'exists' | 'missing' | 'unknown';
   syncError: string | null;
+  cloudSyncStatus: 'synced' | 'syncing' | 'offline';
   setUser: (profile: UserProfile | null) => void;
   setProfileLoading: (loading: boolean) => void;
   setProfileStatus: (status: 'loading' | 'exists' | 'missing' | 'unknown') => void;
   setSyncError: (error: string | null) => void;
+  setCloudSyncMeta: (
+    source: string,
+    meta?: { fromCache?: boolean; hasPendingWrites?: boolean }
+  ) => void;
   softResetAccount: () => Promise<void>;
   completeOnboarding: (data: {
     name: string;
@@ -347,6 +353,20 @@ export const deduplicateCategories = (categories: Category[]): Category[] => {
 
 let isMidnightRolloverRunning = false;
 let isSuddenDeathRunning = false;
+let isResettingAccount = false;
+const collectionMetaMap = new Map<string, { fromCache: boolean; hasPendingWrites: boolean }>();
+
+function computeOverallSyncStatus(): 'synced' | 'syncing' | 'offline' {
+  let anyPending = false;
+  let allCacheOnly = collectionMetaMap.size > 0;
+  for (const m of collectionMetaMap.values()) {
+    if (m.hasPendingWrites) anyPending = true;
+    if (!m.fromCache) allCacheOnly = false;
+  }
+  if (anyPending) return 'syncing';
+  if (allCacheOnly) return 'offline';
+  return 'synced';
+}
 
 export const useAppStore = create<AppState>()((set, get) => ({
   currentUser: null,
@@ -358,6 +378,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   profileLoading: true,
   profileStatus: 'loading',
   syncError: null,
+  cloudSyncStatus: 'synced',
   setUser: (profile) => {
     if (profile && profile.gamification) {
       const calculatedMax = calculateMaxHearts(profile.gamification.totalXp ?? 0);
@@ -381,6 +402,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
             })
           : rawHistory;
     }
+    let needsStaleCachePurge = false;
     try {
       if (profile && profile.isOnboarded) {
         const uid = get().currentUser?.uid || '';
@@ -399,6 +421,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
       } else if (profile && !profile.isOnboarded) {
         localStorage.removeItem('hs_boot_cache_v1');
         localStorage.removeItem('habitseen_starting_point_date');
+        if (profile.lastFactoryResetAt) {
+          const appliedAt = localStorage.getItem('hs_applied_factory_reset_at') || '';
+          if (appliedAt !== profile.lastFactoryResetAt) {
+            localStorage.setItem('hs_applied_factory_reset_at', profile.lastFactoryResetAt);
+            needsStaleCachePurge = true;
+          }
+        }
       }
     } catch {}
     set({
@@ -406,11 +435,41 @@ export const useAppStore = create<AppState>()((set, get) => ({
       profileLoading: false,
       profileStatus: profile ? 'exists' : 'missing',
       syncError: null,
+      ...(profile && !profile.isOnboarded
+        ? {
+            habits: [],
+            logs: {},
+            categories: [DEFAULT_CATEGORY],
+            habitBreaks: [],
+            challenges: [],
+          }
+        : {}),
     });
+    if (needsStaleCachePurge && typeof window !== 'undefined' && !isResettingAccount) {
+      isResettingAccount = true;
+      const stamp = profile?.lastFactoryResetAt || '';
+      void wipeLocalFirestoreAndCaches().finally(() => {
+        try {
+          if (stamp) localStorage.setItem('hs_applied_factory_reset_at', stamp);
+        } catch {}
+        window.location.reload();
+      });
+    }
   },
   setProfileLoading: (loading) => set({ profileLoading: loading }),
   setProfileStatus: (profileStatus) => set({ profileStatus }),
   setSyncError: (syncError) => set({ syncError }),
+  setCloudSyncMeta: (source, meta) => {
+    if (!meta) return;
+    collectionMetaMap.set(source, {
+      fromCache: Boolean(meta.fromCache),
+      hasPendingWrites: Boolean(meta.hasPendingWrites),
+    });
+    const nextStatus = computeOverallSyncStatus();
+    if (get().cloudSyncStatus !== nextStatus) {
+      set({ cloudSyncStatus: nextStatus });
+    }
+  },
 
   selectedDate: getTodayKey(),
   setSelectedDate: (dateKey) => set({ selectedDate: dateKey }),
@@ -435,6 +494,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
   habits: [],
   habitsLoaded: false,
   setHabits: (incoming) => {
+    const u = get().user;
+    if (u && !u.isOnboarded && u.lastFactoryResetAt) {
+      set({ habits: [], habitsLoaded: true });
+      return;
+    }
     // 1. Deduplicate by unique ID
     const byId = Array.from(new Map(incoming.map((h) => [h.id, h])).values());
     // 2. Remove accidental double-write duplicates (same name, categoryId, created within 3s)
@@ -456,10 +520,22 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   logs: {},
   logsLoaded: false,
-  setLogs: (logs) => set({ logs, logsLoaded: true }),
+  setLogs: (logs) => {
+    const u = get().user;
+    if (u && !u.isOnboarded && u.lastFactoryResetAt) {
+      set({ logs: {}, logsLoaded: true });
+      return;
+    }
+    set({ logs, logsLoaded: true });
+  },
 
   habitBreaks: [],
   setHabitBreaks: (incoming) => {
+    const u = get().user;
+    if (u && !u.isOnboarded && u.lastFactoryResetAt) {
+      set({ habitBreaks: [] });
+      return;
+    }
     // 1. Deduplicate by unique ID
     const byId = Array.from(new Map(incoming.map((b) => [b.id, b])).values());
     // 2. Remove accidental double-write duplicates (same name, categoryId, created within 3s)
@@ -482,6 +558,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
   challenges: [],
   challengesLoaded: false,
   setChallenges: (incoming) => {
+    const u = get().user;
+    if (u && !u.isOnboarded && u.lastFactoryResetAt) {
+      set({ challenges: [], challengesLoaded: true });
+      return;
+    }
     const byId = Array.from(new Map(incoming.map((c) => [c.id, c])).values());
     set({ challenges: byId, challengesLoaded: true });
   },
@@ -492,21 +573,17 @@ export const useAppStore = create<AppState>()((set, get) => ({
     // Guard against overwriting an existing onboarded profile in memory
     if (user && user.isOnboarded) return;
 
-    // Read the server doc first before writing to prevent accidental overwrite of existing gamification/profile
+    // Read live server doc first before writing so post-reset stale IndexedDB never leaks into new onboarding
     let existingDocData: Partial<UserProfile> | null = null;
     try {
-      const userRef = doc(db, 'users', currentUser.uid);
-      const snap = await getDoc(userRef);
-      if (snap.exists()) {
-        existingDocData = snap.data() as UserProfile;
-        if (existingDocData.isOnboarded) {
-          set({
-            user: existingDocData as UserProfile,
-            profileLoading: false,
-            profileStatus: 'exists',
-          });
-          return;
-        }
+      existingDocData = await getServerUserProfile(currentUser.uid);
+      if (existingDocData?.isOnboarded) {
+        set({
+          user: existingDocData as UserProfile,
+          profileLoading: false,
+          profileStatus: 'exists',
+        });
+        return;
       }
     } catch (e) {
       console.warn('Could not read existing doc during onboarding check:', e);
@@ -2135,44 +2212,60 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   resetEntireAccount: async () => {
     const { currentUser, user } = get();
-    if (!currentUser) return;
-    const resetAt = new Date().toISOString();
-    await resetEntireUserDataInDb(currentUser.uid);
+    if (!currentUser) {
+      throw new Error('No signed-in user account found.');
+    }
+    isResettingAccount = true;
     try {
-      localStorage.removeItem('habitseen_starting_point_date');
-      localStorage.removeItem('hs_boot_cache_v1');
-    } catch {}
-    set({
-      habits: [],
-      habitsLoaded: true,
-      logs: {},
-      logsLoaded: true,
-      categories: [DEFAULT_CATEGORY],
-      habitBreaks: [],
-      challenges: [],
-      challengesLoaded: true,
-      user: user
-        ? {
-            name: '',
-            age: 18,
-            relationStatus: 'prefer_not_to_say',
-            gender: 'other',
-            isOnboarded: false,
-            lastFactoryResetAt: resetAt,
-            suddenDeathHistory: [],
-            gamification: {
-              level: 1,
-              levelTitle: 'Will Habit Initiate',
-              totalXp: 0,
-              consistencyScore: 0,
-              hearts: 5,
-              maxHearts: 5,
-              xpLossTowardsHeart: 0,
-              perfectDaysCompleted: [],
-            },
-          }
-        : null,
-    });
+      const resetAt = new Date().toISOString();
+      await resetEntireUserDataInDb(currentUser.uid);
+
+      set({
+        habits: [],
+        habitsLoaded: true,
+        logs: {},
+        logsLoaded: true,
+        categories: [DEFAULT_CATEGORY],
+        habitBreaks: [],
+        challenges: [],
+        challengesLoaded: true,
+        cloudSyncStatus: 'synced',
+        user: user
+          ? {
+              name: '',
+              age: 18,
+              relationStatus: 'prefer_not_to_say',
+              gender: 'other',
+              isOnboarded: false,
+              lastFactoryResetAt: resetAt,
+              suddenDeathHistory: [],
+              gamification: {
+                level: 1,
+                levelTitle: 'Will Habit Initiate',
+                totalXp: 0,
+                consistencyScore: 0,
+                hearts: 5,
+                maxHearts: 5,
+                xpLossTowardsHeart: 0,
+                perfectDaysCompleted: [],
+              },
+            }
+          : null,
+      });
+
+      // Completely wipe IndexedDB persistence + local caches so nothing pre-reset can ever linger after update/reload
+      await wipeLocalFirestoreAndCaches();
+      try {
+        localStorage.setItem('hs_applied_factory_reset_at', resetAt);
+      } catch {}
+
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
+    } catch (err) {
+      isResettingAccount = false;
+      throw err;
+    }
   },
 
   clearSuddenDeathHistory: async () => {
@@ -2185,8 +2278,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   resetStore: () => {
+    collectionMetaMap.clear();
     try {
       localStorage.removeItem('hs_boot_cache_v1');
+      localStorage.removeItem('habitseen_starting_point_date');
     } catch {}
     set({
       currentUser: null,
@@ -2195,6 +2290,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       profileLoading: false,
       profileStatus: 'loading',
       syncError: null,
+      cloudSyncStatus: 'synced',
       categories: [DEFAULT_CATEGORY],
       habits: [],
       habitsLoaded: false,

@@ -8,6 +8,10 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromServer,
+  getDoc,
+  getDocFromServer,
+  waitForPendingWrites,
   deleteField,
   updateDoc,
   CollectionReference,
@@ -26,7 +30,26 @@ import { cleanFirestoreData } from '../utils/firestoreCleaner';
 export interface ProfileSnapshotMeta {
   exists: boolean;
   fromCache: boolean;
+  hasPendingWrites: boolean;
 }
+
+export interface CollectionSyncMeta {
+  fromCache: boolean;
+  hasPendingWrites: boolean;
+}
+
+export const getServerUserProfile = async (
+  userId: string
+): Promise<UserProfile | null> => {
+  const ref = doc(db, 'users', userId);
+  try {
+    const snap = await getDocFromServer(ref);
+    return snap.exists() ? (snap.data() as UserProfile) : null;
+  } catch {
+    const fallbackSnap = await getDoc(ref);
+    return fallbackSnap.exists() ? (fallbackSnap.data() as UserProfile) : null;
+  }
+};
 
 // 1. User Profile Sync
 export const subscribeUserProfile = (
@@ -51,11 +74,12 @@ export const subscribeUserProfile = (
       clearTimeout(timeoutId);
       const exists = snap.exists();
       const fromCache = snap.metadata.fromCache;
+      const hasPendingWrites = snap.metadata.hasPendingWrites;
       if (exists) {
-        onUpdate(snap.data() as UserProfile, { exists: true, fromCache });
+        onUpdate(snap.data() as UserProfile, { exists: true, fromCache, hasPendingWrites });
       } else if (!fromCache) {
         // Document genuinely doesn't exist on server (not an initial offline cache miss)
-        onUpdate(null, { exists: false, fromCache: false });
+        onUpdate(null, { exists: false, fromCache: false, hasPendingWrites });
       } else {
         // Offline cache miss
         onReady?.();
@@ -104,18 +128,22 @@ export const clearUserSecurityInDb = async (userId: string) => {
 // 2. Categories Sync
 export const subscribeCategories = (
   userId: string,
-  onUpdate: (categories: Category[]) => void,
+  onUpdate: (categories: Category[], meta?: CollectionSyncMeta) => void,
   onError?: (error: Error) => void
 ) => {
   const colRef = collection(db, 'users', userId, 'categories');
   return onSnapshot(
     colRef,
+    { includeMetadataChanges: true },
     (snap) => {
       const list: Category[] = [];
       snap.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as Category);
       });
-      onUpdate(list);
+      onUpdate(list, {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
     },
     (error) => {
       console.error('subscribeCategories error:', error);
@@ -155,18 +183,22 @@ export const deleteCategoryFromDb = async (userId: string, categoryId: string) =
 // 3. Habits Sync
 export const subscribeHabits = (
   userId: string,
-  onUpdate: (habits: Habit[]) => void,
+  onUpdate: (habits: Habit[], meta?: CollectionSyncMeta) => void,
   onError?: (error: Error) => void
 ) => {
   const colRef = collection(db, 'users', userId, 'habits');
   return onSnapshot(
     colRef,
+    { includeMetadataChanges: true },
     (snap) => {
       const list: Habit[] = [];
       snap.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as Habit);
       });
-      onUpdate(list);
+      onUpdate(list, {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
     },
     (error) => {
       console.error('subscribeHabits error:', error);
@@ -223,18 +255,22 @@ export const deleteHabitFromDb = async (userId: string, habitId: string) => {
 // 4. Daily Logs Sync
 export const subscribeLogs = (
   userId: string,
-  onUpdate: (logs: Record<string, HabitLog>) => void,
+  onUpdate: (logs: Record<string, HabitLog>, meta?: CollectionSyncMeta) => void,
   onError?: (error: Error) => void
 ) => {
   const colRef = collection(db, 'users', userId, 'logs');
   return onSnapshot(
     colRef,
+    { includeMetadataChanges: true },
     (snap) => {
       const map: Record<string, HabitLog> = {};
       snap.forEach((d) => {
         map[d.id] = d.data() as HabitLog;
       });
-      onUpdate(map);
+      onUpdate(map, {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
     },
     (error) => {
       console.error('subscribeLogs error:', error);
@@ -256,18 +292,22 @@ export const saveLogToDb = async (
 // 5. Timer Habit Break Sync (Sobriety Chronometers)
 export const subscribeHabitBreaks = (
   userId: string,
-  onUpdate: (breaks: HabitBreak[]) => void,
+  onUpdate: (breaks: HabitBreak[], meta?: CollectionSyncMeta) => void,
   onError?: (error: Error) => void
 ) => {
   const colRef = collection(db, 'users', userId, 'habitBreaks');
   return onSnapshot(
     colRef,
+    { includeMetadataChanges: true },
     (snap) => {
       const list: HabitBreak[] = [];
       snap.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as HabitBreak);
       });
-      onUpdate(list);
+      onUpdate(list, {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
     },
     (error) => {
       console.error('subscribeHabitBreaks error:', error);
@@ -305,18 +345,22 @@ export const deleteHabitBreakFromDb = async (
 // 5.5 Hardcore Challenges Sync
 export const subscribeChallenges = (
   userId: string,
-  onUpdate: (challenges: Challenge[]) => void,
+  onUpdate: (challenges: Challenge[], meta?: CollectionSyncMeta) => void,
   onError?: (error: Error) => void
 ) => {
   const colRef = collection(db, 'users', userId, 'challenges');
   return onSnapshot(
     colRef,
+    { includeMetadataChanges: true },
     (snap) => {
       const list: Challenge[] = [];
       snap.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as Challenge);
       });
-      onUpdate(list);
+      onUpdate(list, {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      });
     },
     (error) => {
       console.error('subscribeChallenges error:', error);
@@ -354,12 +398,14 @@ export const deleteChallengeFromDb = async (
   await deleteDoc(ref);
 };
 
-// Helper: Delete entire collection in safe chunks of 400 to respect Firestore 500-operation limit
+// Helper: Delete entire collection in safe chunks of 400 to respect Firestore 500-operation limit.
+// Uses getDocsFromServer when requireServer=true so stale offline cache can never skip server records.
 export const deleteCollectionInChunks = async (
   colRef: CollectionReference,
-  chunkSize: number = 400
+  chunkSize: number = 400,
+  requireServer: boolean = false
 ) => {
-  const snap = await getDocs(colRef);
+  const snap = requireServer ? await getDocsFromServer(colRef) : await getDocs(colRef);
   if (!snap.empty) {
     const docs = snap.docs;
     for (let i = 0; i < docs.length; i += chunkSize) {
@@ -371,24 +417,31 @@ export const deleteCollectionInChunks = async (
   }
 };
 
-// 6. Complete User Data Reset (Fresh Start)
+// 6. Complete User Data Reset (Fresh Start — Server-Authoritative)
 export const resetEntireUserDataInDb = async (userId: string) => {
-  // 1. Delete habits
-  await deleteCollectionInChunks(collection(db, 'users', userId, 'habits'));
+  // Require server reachability first so Factory Reset never claims success while offline
+  const collectionsToWipe = ['habits', 'logs', 'categories', 'habitBreaks', 'challenges'] as const;
+  try {
+    for (const subCol of collectionsToWipe) {
+      await deleteCollectionInChunks(collection(db, 'users', userId, subCol), 400, true);
+    }
 
-  // 2. Delete logs
-  await deleteCollectionInChunks(collection(db, 'users', userId, 'logs'));
+    // Verify server collections are genuinely empty after batch deletes
+    for (const subCol of collectionsToWipe) {
+      const remaining = await getDocsFromServer(collection(db, 'users', userId, subCol));
+      if (!remaining.empty) {
+        await deleteCollectionInChunks(collection(db, 'users', userId, subCol), 400, true);
+      }
+    }
+  } catch (err: any) {
+    throw new Error(
+      err?.code === 'unavailable' || String(err?.message || '').toLowerCase().includes('offline')
+        ? 'Internet connection required to erase all data from Firebase Cloud. Please reconnect and try again.'
+        : err?.message || 'Failed to erase data from Firebase Cloud.'
+    );
+  }
 
-  // 3. Delete categories
-  await deleteCollectionInChunks(collection(db, 'users', userId, 'categories'));
-
-  // 4. Delete habit breaks
-  await deleteCollectionInChunks(collection(db, 'users', userId, 'habitBreaks'));
-
-  // 5. Delete challenges
-  await deleteCollectionInChunks(collection(db, 'users', userId, 'challenges'));
-
-  // 6. Replace user profile document completely (no merge!) so stale Sudden Death logs & security can never linger
+  // Replace user profile document completely (no merge!) so stale Sudden Death logs & security can never linger
   const userRef = doc(db, 'users', userId);
   const resetAt = new Date().toISOString();
   await setDoc(userRef, {
@@ -407,6 +460,9 @@ export const resetEntireUserDataInDb = async (userId: string) => {
     },
     updatedAt: resetAt,
   });
+
+  // Ensure all deletes + reset profile doc have reached Firebase server before wiping local IndexedDB
+  await waitForPendingWrites(db);
 };
 
 // 7. Sudden Death Purge: wipes active habits, logs, breaks, challenges & custom categories while saving Sudden Death History on UserProfile

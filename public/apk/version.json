@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.7",
+  "versionCode": 8,
+  "versionName": "1.0.8",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed OTA stale mirror versionCode mismatch when GitHub Release build is pending, added Google Maven Central mirror to eliminate CI 429 failures, plus all v1.0.6 UI, lock, timer slider, and 1-time past entry fixes.",
+  "notes": "Fixed stale cache survival on Factory Reset & APK updates, added server-verified Cloud reset + IndexedDB persistence wipe, disabled Android Auto Backup stale restores, and added live Firebase Cloud Sync status indicator.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-01T21:10:00.000Z"
+  "updatedAt": "2026-12-01T21:35:00.000Z"
 }

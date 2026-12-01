@@ -67,6 +67,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     user,
     currentUser,
     habits,
+    cloudSyncStatus,
     setSecurityQuestion,
     resetEntireAccount,
     clearSuddenDeathHistory,
@@ -197,13 +198,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   const handleExecuteReset = async () => {
-    try {
-      await resetEntireAccount();
-      setIsConfirmResetOpen(false);
-      onClose();
-    } catch (err) {
-      console.error('Failed to reset account cleanly:', err);
-    }
+    await resetEntireAccount();
+    setIsConfirmResetOpen(false);
+    onClose();
   };
 
   const handleClearSuddenDeath = async () => {
@@ -237,16 +234,34 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         <div className="space-y-5 pt-1">
           {/* USER CARD */}
           <div className="p-4 bg-surface-bone rounded-2xl border border-hairline flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
+            <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0">
               <User size={24} />
             </div>
-            <div className="truncate flex-1">
+            <div className="min-w-0 flex-1">
               <h4 className="font-display font-bold text-ink text-base truncate">
                 {user.name || 'Discipline Seeker'}
               </h4>
               <p className="text-xs text-charcoal truncate">
-                {currentUser.email || 'Cloud Firestore User'}
+                {currentUser.email || (currentUser.isAnonymous ? 'Guest Session (Device-Only)' : 'Cloud Firestore User')}
               </p>
+              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                <span
+                  className={clsx(
+                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                    cloudSyncStatus === 'synced'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : cloudSyncStatus === 'syncing'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-red-50 text-red-700 border-red-200'
+                  )}
+                >
+                  {cloudSyncStatus === 'synced'
+                    ? '☁️ Synced with Firebase Cloud'
+                    : cloudSyncStatus === 'syncing'
+                    ? '⏳ Syncing pending changes...'
+                    : '⚠️ Offline Cache (Connect internet to sync)'}
+                </span>
+              </div>
             </div>
           </div>
 

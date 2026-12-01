@@ -18,6 +18,9 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   getFirestore,
+  waitForPendingWrites,
+  terminate,
+  clearIndexedDbPersistence,
   Firestore,
 } from 'firebase/firestore';
 
@@ -147,6 +150,78 @@ export const signInAsGuest = async () => {
 
 export const logOut = async () => {
   return await signOut(auth);
+};
+
+/** Wait up to timeoutMs for all local Firestore writes to be acknowledged by Firebase Cloud. */
+export const flushPendingCloudWrites = async (timeoutMs: number = 6000): Promise<boolean> => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const synced = await Promise.race<boolean>([
+      waitForPendingWrites(db).then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+    return synced;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+/**
+ * Terminate Firestore and completely purge local IndexedDB persistence + app localStorage caches
+ * so stale tasks/logs can never survive a Factory Reset across APK updates or reloads.
+ */
+export const wipeLocalFirestoreAndCaches = async (): Promise<void> => {
+  try {
+    const preserveOtaNotice = localStorage.getItem('hs_pending_ota_install');
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k !== 'hs_pending_ota_install') {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+    if (preserveOtaNotice) {
+      localStorage.setItem('hs_pending_ota_install', preserveOtaNotice);
+    }
+  } catch {}
+
+  try {
+    await terminate(db);
+  } catch (e) {
+    console.warn('Firestore terminate notice:', e);
+  }
+
+  try {
+    await clearIndexedDbPersistence(db);
+  } catch (e) {
+    console.warn('clearIndexedDbPersistence notice:', e);
+  }
+
+  // Fallback sweep of any IndexedDB Firestore cache databases in Android WebView / Browser
+  try {
+    if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+      const dbs = await indexedDB.databases();
+      await Promise.all(
+        dbs
+          .filter((info) => info.name && info.name.toLowerCase().includes('firestore'))
+          .map(
+            (info) =>
+              new Promise<void>((resolve) => {
+                const req = indexedDB.deleteDatabase(info.name!);
+                req.onsuccess = () => resolve();
+                req.onerror = () => resolve();
+                req.onblocked = () => resolve();
+                setTimeout(resolve, 1200);
+              })
+          )
+      );
+    }
+  } catch {}
 };
 
 export type { FirebaseUser };

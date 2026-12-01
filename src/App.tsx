@@ -94,6 +94,7 @@ export const App: React.FC = () => {
     setProfileLoading,
     setProfileStatus,
     setSyncError,
+    setCloudSyncMeta,
     setCategories,
     setHabits,
     setLogs,
@@ -395,6 +396,7 @@ export const App: React.FC = () => {
     const unsubProfile = subscribeUserProfile(
       userId,
       (profile, meta) => {
+        setCloudSyncMeta('profile', meta);
         setUser(profile);
         if (profile) {
           setProfileStatus('exists');
@@ -413,7 +415,8 @@ export const App: React.FC = () => {
 
     const unsubCategories = subscribeCategories(
       userId,
-      (cats) => {
+      (cats, meta) => {
+        setCloudSyncMeta('categories', meta);
         setCategories(cats);
       },
       (err) => {
@@ -423,7 +426,8 @@ export const App: React.FC = () => {
 
     const unsubHabits = subscribeHabits(
       userId,
-      (habits) => {
+      (habits, meta) => {
+        setCloudSyncMeta('habits', meta);
         setHabits(habits);
       },
       (err) => {
@@ -433,7 +437,8 @@ export const App: React.FC = () => {
 
     const unsubLogs = subscribeLogs(
       userId,
-      (logs) => {
+      (logs, meta) => {
+        setCloudSyncMeta('logs', meta);
         setLogs(logs);
       },
       (err) => {
@@ -443,7 +448,8 @@ export const App: React.FC = () => {
 
     const unsubBreaks = subscribeHabitBreaks(
       userId,
-      (breaks) => {
+      (breaks, meta) => {
+        setCloudSyncMeta('breaks', meta);
         setHabitBreaks(breaks);
       },
       (err) => {
@@ -453,7 +459,8 @@ export const App: React.FC = () => {
 
     const unsubChallenges = subscribeChallenges(
       userId,
-      (challenges) => {
+      (challenges, meta) => {
+        setCloudSyncMeta('challenges', meta);
         setChallenges(challenges);
       },
       (err) => {
@@ -474,6 +481,7 @@ export const App: React.FC = () => {
     setUser,
     setProfileLoading,
     setSyncError,
+    setCloudSyncMeta,
     setCategories,
     setHabits,
     setLogs,
