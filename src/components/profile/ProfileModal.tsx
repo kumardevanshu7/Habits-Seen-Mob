@@ -95,11 +95,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     downloadProgress,
     downloadStageText,
     diagnostics,
+    verifiedApkInfo,
     isRestarting,
     isRestartModalOpen,
     setRestartModalOpen: setIsRestartModalOpen,
+    openUpdateDialog,
     syncNativeStatus,
     checkUpdates: handleCheckForUpdates,
+    startApkDownloadAndInstall,
+    reopenApkInstallerPopup,
     startLiveDownload,
     cancelDownload: handleCancelDownload,
     restartToApply: handleRestartNow,
@@ -113,22 +117,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   const handleStartLiveDownload = async () => {
     if (!updateInfo) return;
-
-    if (!updateInfo.bundleUrl) {
-      if (updateInfo.apkDownloadUrl) {
-        window.open(updateInfo.apkDownloadUrl, '_system');
-      } else {
-        window.open(`https://github.com/${GITHUB_REPO}/releases`, '_system');
-      }
-      return;
-    }
-
     await startLiveDownload();
   };
 
-  const handleDownloadFullApk = () => {
-    if (!updateInfo?.apkDownloadUrl) return;
-    window.open(updateInfo.apkDownloadUrl, '_system');
+  const handleDownloadFullApk = async () => {
+    await startApkDownloadAndInstall();
   };
 
   if (!user || !currentUser) return null;
@@ -701,13 +694,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleCheckForUpdates}
+              onClick={() => void handleCheckForUpdates(true)}
               disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
               className="w-full text-xs font-bold gap-1.5 shadow-2xs h-9 cursor-pointer justify-center"
             >
               <RefreshCw size={13} className={clsx(updateStatus === 'checking' && 'animate-spin text-primary')} />
-              <span>{updateStatus === 'checking' ? 'Checking GitHub for Updates...' : 'Check for Updates'}</span>
+              <span>{updateStatus === 'checking' ? 'Fetching Live from GitHub...' : 'Check Updates (Fetch Live)'}</span>
             </Button>
+
+            {(verifiedApkInfo || diagnostics?.hasCachedApk) && updateStatus !== 'available' && updateStatus !== 'downloading' && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => void reopenApkInstallerPopup()}
+                className="w-full text-xs font-bold gap-1.5 shadow-2xs h-9 cursor-pointer justify-center"
+              >
+                <ArrowUpCircle size={14} />
+                <span>Open APK Installer Popup Again</span>
+              </Button>
+            )}
 
             {/* STATUS: UPDATE AVAILABLE */}
             {updateStatus === 'available' && updateInfo && (() => {
@@ -748,62 +754,58 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     </div>
                   )}
 
-                  {/* PRIMARY ACTION */}
-                  {updateInfo.bundleUrl ? (
-                    <div className="space-y-1.5 pt-0.5">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="md"
-                        onClick={handleStartLiveDownload}
-                        className="w-full gap-2 font-bold shadow-sm cursor-pointer text-xs sm:text-sm py-2.5 h-auto min-h-[42px] justify-center"
-                      >
-                        <Zap size={15} className="fill-current shrink-0" />
-                        <span>Download & Apply Update</span>
-                      </Button>
-                      <p className="text-[10px] text-emerald-800 text-center font-medium">
-                        ⚡ In-app live update
-                        {updateInfo.bundleSizeBytes
-                          ? updateInfo.bundleSizeBytes < 1024 * 1024
-                            ? ` (~${Math.max(1, Math.round(updateInfo.bundleSizeBytes / 1024))} KB)`
-                            : ` (~${(updateInfo.bundleSizeBytes / (1024 * 1024)).toFixed(1)} MB)`
-                          : ''}{' '}
-                        • No APK reinstall needed
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-xl flex items-start gap-2 text-amber-900 text-xs">
-                        <RefreshCw size={15} className="text-amber-600 shrink-0 mt-0.5 animate-spin" />
-                        <div>
-                          <strong className="block font-bold">Cloud Live Update Bundle Generating...</strong>
-                          <p className="text-[11px] text-amber-800">
-                            GitHub Actions cloud is compiling the in-app live update bundle for this commit (~2 mins). Tap 'Refresh Status' once ready to apply it directly inside the app without reinstalling!
-                          </p>
-                        </div>
-                      </div>
+                  {/* PRIMARY ACTION: VERIFIED IN-APP APK INSTALLER */}
+                  <div className="space-y-2 pt-0.5">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      onClick={handleDownloadFullApk}
+                      className="w-full gap-2 font-bold shadow-sm cursor-pointer text-xs sm:text-sm py-2.5 h-auto min-h-[42px] justify-center"
+                    >
+                      <Download size={16} className="shrink-0" />
+                      <span>Download &amp; Install APK</span>
+                    </Button>
+                    <p className="text-[10px] text-emerald-800 text-center font-medium">
+                      🛡️ Verified PackageManager check • Auto-opens Android Install popup
+                    </p>
+
+                    {(verifiedApkInfo || diagnostics?.hasCachedApk) && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={handleCheckForUpdates}
-                        className="w-full gap-2 font-bold shadow-xs cursor-pointer"
+                        onClick={() => void reopenApkInstallerPopup()}
+                        className="w-full gap-1.5 text-xs font-bold justify-center cursor-pointer"
                       >
-                        <RefreshCw size={14} /> Refresh Update Status
+                        <ArrowUpCircle size={14} /> Open APK Installer Popup Again
                       </Button>
-                    </div>
-                  )}
+                    )}
 
-                  {/* OPTIONAL FULL APK DOWNLOAD FALLBACK */}
-                  {updateInfo.apkDownloadUrl && (
+                    {updateInfo.bundleUrl && (
+                      <button
+                        type="button"
+                        onClick={handleStartLiveDownload}
+                        className="w-full text-center text-[11px] text-zinc-600 hover:text-zinc-900 font-semibold hover:underline pt-0.5 cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <Zap size={11} className="text-amber-500" />
+                        <span>
+                          Or Fast Web Patch
+                          {updateInfo.bundleSizeBytes
+                            ? ` (~${(updateInfo.bundleSizeBytes / (1024 * 1024)).toFixed(1)} MB)`
+                            : ''}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={handleDownloadFullApk}
-                      className="w-full text-center text-[11px] text-zinc-500 hover:text-zinc-800 font-semibold hover:underline pt-0.5 cursor-pointer flex items-center justify-center gap-1"
+                      onClick={openUpdateDialog}
+                      className="w-full text-center text-[10px] text-primary font-bold hover:underline cursor-pointer"
                     >
-                      <Download size={11} /> Or download full APK installer
+                      Open Detailed Updater Dialog
                     </button>
-                  )}
+                  </div>
                 </div>
               );
             })()}
@@ -882,7 +884,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={handleCheckForUpdates}
+                    onClick={() => void handleCheckForUpdates(true)}
                     className="w-full text-xs font-bold gap-1.5 h-8 justify-center cursor-pointer"
                   >
                     <RefreshCw size={12} /> Refresh Cloud Build Status
@@ -907,7 +909,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={handleCheckForUpdates}
+                  onClick={() => void handleCheckForUpdates(true)}
                   className="text-primary font-bold hover:underline shrink-0 text-[11px] ml-2 mt-0.5"
                 >
                   Retry

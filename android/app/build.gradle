@@ -1,14 +1,55 @@
 apply plugin: 'com.android.application'
 
+def readGitCommitSha() {
+    try {
+        def proc = "git rev-parse --short HEAD".execute()
+        proc.waitFor()
+        if (proc.exitValue() == 0) {
+            return proc.in.text.trim()
+        }
+    } catch (Exception ignored) {}
+    return "1.0.0"
+}
+
+def loadKeystoreProps() {
+    def props = new Properties()
+    def propsFile = rootProject.file("keystore.properties")
+    if (propsFile.exists()) {
+        props.load(new FileInputStream(propsFile))
+    }
+    return props
+}
+
+def ksProps = loadKeystoreProps()
+def customStorePath = System.getenv("HABITSEEN_KEYSTORE_FILE") ?: ksProps.getProperty("storeFile", "")
+def customStorePass = System.getenv("HABITSEEN_KEYSTORE_PASS") ?: ksProps.getProperty("storePassword", "")
+def customKeyAlias = System.getenv("HABITSEEN_KEY_ALIAS") ?: ksProps.getProperty("keyAlias", "")
+def customKeyPass = System.getenv("HABITSEEN_KEY_PASS") ?: ksProps.getProperty("keyPassword", "")
+def hasCustomKeystore = customStorePath && file(customStorePath).exists() && customStorePass && customKeyAlias
+
 android {
     namespace = "com.arigatolabs.habitsseen"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
+    signingConfigs {
+        if (hasCustomKeystore) {
+            otaRelease {
+                storeFile file(customStorePath)
+                storePassword customStorePass
+                keyAlias customKeyAlias
+                keyPassword customKeyPass ?: customStorePass
+            }
+        }
+    }
     defaultConfig {
         applicationId "com.arigatolabs.habitsseen"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.0"
+        versionCode 5
+        versionName "1.0.5"
+        buildConfigField "String", "GIT_COMMIT_SHA", "\"${readGitCommitSha()}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,7 +58,13 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (hasCustomKeystore) {
+                signingConfig signingConfigs.otaRelease
+            }
+        }
         release {
+            signingConfig hasCustomKeystore ? signingConfigs.otaRelease : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

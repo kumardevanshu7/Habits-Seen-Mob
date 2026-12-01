@@ -24,6 +24,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +60,12 @@ public class DirectOtaPlugin extends Plugin {
     private static final String KEY_PENDING_VERSION = "pending_version";
     private static final String KEY_PENDING_COMMIT = "pending_commit";
     private static final String KEY_PENDING_CHECKSUM = "pending_checksum";
+    private static final String KEY_LAST_LAUNCHED_VERSION_CODE = "last_launched_version_code";
+    private static final String KEY_JUST_UPDATED_FROM_CODE = "just_updated_from_code";
+    private static final String KEY_PENDING_INSTALL_APK_PATH = "pending_install_apk_path";
+    private static final String KEY_PENDING_INSTALL_VERSION_CODE = "pending_install_version_code";
+    private static final String KEY_PENDING_INSTALL_VERSION_NAME = "pending_install_version_name";
+    private static final String KEY_AWAITING_PERMISSION_RESUME = "awaiting_permission_resume";
 
     // Capgo-compatible keys in WebView.WEBVIEW_PREFS_NAME ("CapWebViewSettings")
     private static final String CAPGO_INFO_SUFFIX = "_info";
@@ -76,9 +83,53 @@ public class DirectOtaPlugin extends Plugin {
     );
 
     private static final AtomicBoolean bootConfirmed = new AtomicBoolean(false);
+    private static volatile WeakReference<DirectOtaPlugin> activePluginRef = new WeakReference<>(null);
     private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean downloadCancelled = new AtomicBoolean(false);
     private final AtomicBoolean downloadRunning = new AtomicBoolean(false);
+
+    @Override
+    public void load() {
+        super.load();
+        activePluginRef = new WeakReference<>(this);
+    }
+
+    /**
+     * Observes Activity ON_RESUME so when user enables "Install unknown apps" in Android Settings
+     * and returns to the app, the verified APK installation dialog opens immediately without re-downloading.
+     */
+    public static void handleActivityResume(final Activity activity) {
+        if (activity == null) return;
+        try {
+            final SharedPreferences otaPrefs = activity.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+            final boolean awaitingPerm = otaPrefs.getBoolean(KEY_AWAITING_PERMISSION_RESUME, false);
+            if (!awaitingPerm) return;
+
+            final String pendingPath = otaPrefs.getString(KEY_PENDING_INSTALL_APK_PATH, "");
+            if (pendingPath == null || pendingPath.isEmpty()) {
+                otaPrefs.edit().putBoolean(KEY_AWAITING_PERMISSION_RESUME, false).apply();
+                return;
+            }
+            final File apkFile = new File(pendingPath);
+            if (!apkFile.isFile()) {
+                otaPrefs.edit().putBoolean(KEY_AWAITING_PERMISSION_RESUME, false).apply();
+                return;
+            }
+            if (OtaUpdateManager.canInstallPackages(activity)) {
+                otaPrefs.edit().putBoolean(KEY_AWAITING_PERMISSION_RESUME, false).commit();
+                final OtaUpdateManager.InstallTriggerStatus status = OtaUpdateManager.launchInstallOrPermission(activity, apkFile);
+                final DirectOtaPlugin instance = activePluginRef.get();
+                if (instance != null) {
+                    final JSObject payload = new JSObject();
+                    payload.put("status", status.name());
+                    payload.put("canInstallPackages", true);
+                    instance.notifyListeners("apkInstallerLaunched", payload, false);
+                }
+            }
+        } catch (final Throwable t) {
+            Log.w(TAG, "handleActivityResume warning: " + t.getMessage());
+        }
+    }
 
     /**
      * Synchronously promotes any pending OTA bundle and syncs Capacitor/Capgo state BEFORE BridgeActivity
@@ -95,12 +146,30 @@ public class DirectOtaPlugin extends Plugin {
             final long storedCode = otaPrefs.getLong(KEY_NATIVE_VERSION_CODE, -1L);
             final String storedName = otaPrefs.getString(KEY_NATIVE_VERSION_NAME, "");
             final long storedUpdateTime = otaPrefs.getLong(KEY_NATIVE_LAST_UPDATE_TIME, -1L);
+            final long prevLaunchedCode = otaPrefs.getLong(KEY_LAST_LAUNCHED_VERSION_CODE, -1L);
 
             // Fresh install or upgraded/reinstalled APK binary: wipe any stale OTA state so the new APK builtin runs cleanly
             if (storedCode != nativeVer.code || !nativeVer.name.equals(storedName) || storedUpdateTime != nativeVer.lastUpdateTime) {
                 Log.i(TAG, "Native binary changed (" + storedCode + " -> " + nativeVer.code + "); resetting OTA state.");
                 clearAllOtaStateAndFiles(context, otaPrefs, capWebPrefs, nativeVer);
+                final SharedPreferences.Editor ed = otaPrefs.edit();
+                if (prevLaunchedCode > 0 && nativeVer.code > prevLaunchedCode) {
+                    ed.putLong(KEY_JUST_UPDATED_FROM_CODE, prevLaunchedCode);
+                }
+                ed.putLong(KEY_LAST_LAUNCHED_VERSION_CODE, nativeVer.code);
+                ed.commit();
+                deleteRecursively(new File(context.getCacheDir(), "ota"));
                 return;
+            }
+
+            if (prevLaunchedCode <= 0) {
+                otaPrefs.edit().putLong(KEY_LAST_LAUNCHED_VERSION_CODE, nativeVer.code).commit();
+            } else if (nativeVer.code > prevLaunchedCode) {
+                otaPrefs
+                    .edit()
+                    .putLong(KEY_JUST_UPDATED_FROM_CODE, prevLaunchedCode)
+                    .putLong(KEY_LAST_LAUNCHED_VERSION_CODE, nativeVer.code)
+                    .commit();
             }
 
             final File filesDir = context.getFilesDir();
@@ -235,6 +304,11 @@ public class DirectOtaPlugin extends Plugin {
             final boolean activeExists = !activePath.isEmpty() && validateBundleDirectory(new File(activePath));
 
             final JSObject res = new JSObject();
+            final String pendingApkPath = otaPrefs.getString(KEY_PENDING_INSTALL_APK_PATH, "");
+            final File cachedApk = !pendingApkPath.isEmpty() ? new File(pendingApkPath) : OtaUpdateManager.getCachedApkFile(ctx);
+            final boolean hasCachedApk = cachedApk.isFile() && cachedApk.length() >= 1_000_000L;
+            final long justUpdatedFrom = otaPrefs.getLong(KEY_JUST_UPDATED_FROM_CODE, -1L);
+
             res.put("available", true);
             res.put("activeBundleId", activeId);
             res.put("activeVersion", otaPrefs.getString(KEY_ACTIVE_VERSION, ""));
@@ -246,6 +320,13 @@ public class DirectOtaPlugin extends Plugin {
             res.put("activeDirExists", activeExists);
             res.put("nativeVersionCode", nativeVer.code);
             res.put("nativeVersionName", nativeVer.name);
+            res.put("installedCommit", BuildConfig.GIT_COMMIT_SHA);
+            res.put("justUpdated", justUpdatedFrom > 0 && nativeVer.code > justUpdatedFrom);
+            res.put("justUpdatedFromCode", justUpdatedFrom);
+            res.put("hasCachedApk", hasCachedApk);
+            res.put("cachedApkVersionCode", otaPrefs.getLong(KEY_PENDING_INSTALL_VERSION_CODE, -1L));
+            res.put("cachedApkVersionName", otaPrefs.getString(KEY_PENDING_INSTALL_VERSION_NAME, ""));
+            res.put("canRequestPackageInstalls", OtaUpdateManager.canInstallPackages(ctx));
             call.resolve(res);
         } catch (final Exception e) {
             call.reject("Failed to read DirectOta status: " + e.getMessage(), e);
@@ -256,6 +337,182 @@ public class DirectOtaPlugin extends Plugin {
     public void cancelDownload(final PluginCall call) {
         downloadCancelled.set(true);
         call.resolve();
+    }
+
+    @PluginMethod
+    public void acknowledgeJustUpdated(final PluginCall call) {
+        try {
+            final Context ctx = getContext();
+            final NativeVersionInfo nativeVer = readNativeVersion(ctx);
+            final SharedPreferences otaPrefs = ctx.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+            otaPrefs
+                .edit()
+                .remove(KEY_JUST_UPDATED_FROM_CODE)
+                .putLong(KEY_LAST_LAUNCHED_VERSION_CODE, nativeVer.code)
+                .commit();
+            call.resolve();
+        } catch (final Exception e) {
+            call.reject("acknowledgeJustUpdated failed: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void checkApkUpdate(final PluginCall call) {
+        final String runningCommit = call.getString("runningCommit", BuildConfig.GIT_COMMIT_SHA);
+        downloadExecutor.execute(() -> {
+            try {
+                final Context ctx = getContext();
+                final NativeVersionInfo nativeVer = readNativeVersion(ctx);
+                final OtaUpdateManager.CheckOutcome outcome = OtaUpdateManager.checkForUpdate(
+                    ctx,
+                    nativeVer.code,
+                    nativeVer.name,
+                    runningCommit
+                );
+                if (!outcome.error.isEmpty() && outcome.fetchedVersionCode <= 0 && outcome.apkUrl.isEmpty()) {
+                    call.reject(outcome.error);
+                    return;
+                }
+                final JSObject res = new JSObject();
+                res.put("updateAvailable", outcome.updateAvailable);
+                res.put("installedVersionCode", outcome.installedVersionCode);
+                res.put("installedVersionName", outcome.installedVersionName);
+                res.put("installedCommit", outcome.installedCommit);
+                res.put("fetchedVersionCode", outcome.fetchedVersionCode);
+                res.put("fetchedVersionName", outcome.fetchedVersionName);
+                res.put("fetchedCommit", outcome.fetchedCommit);
+                res.put("apkUrl", outcome.apkUrl);
+                res.put("bundleUrl", outcome.bundleUrl);
+                res.put("bundleChecksum", outcome.bundleChecksum);
+                res.put("bundleSizeBytes", outcome.bundleSizeBytes);
+                res.put("notes", outcome.notes);
+                res.put("updatedAt", outcome.updatedAt);
+                res.put("sourceLabel", outcome.sourceLabel);
+                res.put("checkedAtFormatted", outcome.checkedAtFormatted);
+                call.resolve(res);
+            } catch (final Exception e) {
+                call.reject("checkApkUpdate failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void downloadAndInstallApk(final PluginCall call) {
+        final String apkUrl = call.getString("apkUrl", "").trim();
+        final long expectedVersionCode = call.getInt("expectedVersionCode", 0);
+
+        if (downloadRunning.get()) {
+            downloadCancelled.set(true);
+        }
+        downloadCancelled.set(false);
+
+        downloadExecutor.execute(() -> {
+            downloadRunning.set(true);
+            try {
+                final Context ctx = getContext();
+                final OtaUpdateManager.VerifiedApkResult res = OtaUpdateManager.downloadUpdateApk(
+                    ctx,
+                    apkUrl,
+                    expectedVersionCode,
+                    downloadCancelled,
+                    (percent, downloadedBytes, totalBytes, downloadedMb, totalMb, phase) ->
+                        emitProgress(percent, downloadedBytes, totalBytes, downloadedMb, totalMb, phase)
+                );
+
+                final SharedPreferences otaPrefs = ctx.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+                otaPrefs
+                    .edit()
+                    .putString(KEY_PENDING_INSTALL_APK_PATH, res.apkFile.getAbsolutePath())
+                    .putLong(KEY_PENDING_INSTALL_VERSION_CODE, res.archiveVersionCode)
+                    .putString(KEY_PENDING_INSTALL_VERSION_NAME, res.archiveVersionName)
+                    .commit();
+
+                final Activity activity = getActivity();
+                if (activity == null || activity.isFinishing()) {
+                    final JSObject out = new JSObject();
+                    out.put("status", "FAILED");
+                    out.put("apkReady", true);
+                    out.put("archiveVersionCode", res.archiveVersionCode);
+                    out.put("archiveVersionName", res.archiveVersionName);
+                    call.resolve(out);
+                    return;
+                }
+
+                activity.runOnUiThread(() -> {
+                    final OtaUpdateManager.InstallTriggerStatus status =
+                        OtaUpdateManager.launchInstallOrPermission(activity, res.apkFile);
+                    otaPrefs
+                        .edit()
+                        .putBoolean(
+                            KEY_AWAITING_PERMISSION_RESUME,
+                            status == OtaUpdateManager.InstallTriggerStatus.NEEDS_PERMISSION
+                        )
+                        .commit();
+
+                    final JSObject out = new JSObject();
+                    out.put("status", status.name());
+                    out.put("apkReady", true);
+                    out.put("archiveVersionCode", res.archiveVersionCode);
+                    out.put("archiveVersionName", res.archiveVersionName);
+                    out.put("mirrorUsed", res.mirrorUsed);
+                    out.put("canInstallPackages", OtaUpdateManager.canInstallPackages(activity));
+                    call.resolve(out);
+                });
+            } catch (final Exception e) {
+                Log.e(TAG, "downloadAndInstallApk failed: " + e.getMessage(), e);
+                call.reject(e.getMessage() != null ? e.getMessage() : "APK download failed", e);
+            } finally {
+                downloadRunning.set(false);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openApkInstallerPopup(final PluginCall call) {
+        try {
+            final Context ctx = getContext();
+            final Activity activity = getActivity();
+            if (activity == null || activity.isFinishing()) {
+                call.reject("Activity unavailable");
+                return;
+            }
+            final SharedPreferences otaPrefs = ctx.getSharedPreferences(OTA_PREFS_NAME, Context.MODE_PRIVATE);
+            final String path = otaPrefs.getString(KEY_PENDING_INSTALL_APK_PATH, "");
+            final File apkFile = !path.isEmpty() ? new File(path) : OtaUpdateManager.getCachedApkFile(ctx);
+            if (!apkFile.isFile() || apkFile.length() < 1_000_000L) {
+                call.reject("No verified APK file cached on device. Please download again.");
+                return;
+            }
+
+            activity.runOnUiThread(() -> {
+                final OtaUpdateManager.InstallTriggerStatus status =
+                    OtaUpdateManager.launchInstallOrPermission(activity, apkFile);
+                otaPrefs
+                    .edit()
+                    .putBoolean(
+                        KEY_AWAITING_PERMISSION_RESUME,
+                        status == OtaUpdateManager.InstallTriggerStatus.NEEDS_PERMISSION
+                    )
+                    .commit();
+                final JSObject out = new JSObject();
+                out.put("status", status.name());
+                out.put("canInstallPackages", OtaUpdateManager.canInstallPackages(activity));
+                call.resolve(out);
+            });
+        } catch (final Exception e) {
+            call.reject("Failed to open APK installer: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void relaunchApp(final PluginCall call) {
+        final Activity activity = getActivity();
+        if (activity != null && !activity.isFinishing()) {
+            call.resolve();
+            new Handler(Looper.getMainLooper()).postDelayed(() -> relaunchMainActivity(activity), 60L);
+        } else {
+            call.resolve();
+        }
     }
 
     @PluginMethod
@@ -622,10 +879,30 @@ public class DirectOtaPlugin extends Plugin {
     }
 
     private void emitProgress(final int percent, final long downloadedBytes, final long totalBytes, final String phase) {
+        emitProgress(
+            percent,
+            downloadedBytes,
+            totalBytes,
+            downloadedBytes / (1024.0 * 1024.0),
+            totalBytes > 0 ? totalBytes / (1024.0 * 1024.0) : 0.0,
+            phase
+        );
+    }
+
+    private void emitProgress(
+        final int percent,
+        final long downloadedBytes,
+        final long totalBytes,
+        final double downloadedMb,
+        final double totalMb,
+        final String phase
+    ) {
         final JSObject payload = new JSObject();
         payload.put("percent", Math.min(100, Math.max(0, percent)));
         payload.put("downloadedBytes", downloadedBytes);
         payload.put("totalBytes", totalBytes);
+        payload.put("downloadedMb", Math.round(downloadedMb * 100.0) / 100.0);
+        payload.put("totalMb", Math.round(totalMb * 100.0) / 100.0);
         payload.put("phase", phase);
         notifyListeners("downloadProgress", payload, false);
     }

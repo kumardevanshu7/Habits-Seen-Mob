@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { Button } from '../ui/Button';
 import { logOut } from '../../services/firebase';
-import { Plus, Bell, Search, Heart, Zap, Flame, CheckSquare, Clock, BarChart2, Info, Sparkles, User as UserIcon, Play } from 'lucide-react';
+import { Plus, Bell, Search, Heart, Zap, ArrowDownCircle, User as UserIcon, Play } from 'lucide-react';
 import clsx from 'clsx';
 import { PointsSystemModal } from './PointsSystemModal';
 import { ProfileModal } from '../profile/ProfileModal';
 import { GAME_RULES } from '../../constants/gamification';
 import { isChallengeActive } from '../../utils/challengeState';
+import { useUpdateStore } from '../../stores/useUpdateStore';
 
 interface NavbarProps {
   activeTab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
@@ -25,6 +26,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenReels,
 }) => {
   const { user, currentUser, challenges } = useAppStore();
+  const { updateInfo, verifiedApkInfo, checkUpdates, openUpdateDialog } = useUpdateStore();
   const [isPointsInfoOpen, setIsPointsInfoOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
@@ -111,6 +113,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
               </button>
             )}
+
+            {/* Live App Updater Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                if (verifiedApkInfo || updateInfo?.hasUpdate) {
+                  openUpdateDialog();
+                } else {
+                  void checkUpdates(true);
+                }
+              }}
+              className="relative w-10 h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
+              title="Check App Updates (Live)"
+            >
+              <ArrowDownCircle
+                size={18}
+                className={updateInfo?.hasUpdate || verifiedApkInfo ? 'text-emerald-600' : undefined}
+              />
+              {(updateInfo?.hasUpdate || verifiedApkInfo) && (
+                <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
+              )}
+            </button>
 
             {/* Notification Bell */}
             <button

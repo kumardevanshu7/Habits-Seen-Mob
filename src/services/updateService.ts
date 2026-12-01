@@ -4,6 +4,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { Capacitor } from '@capacitor/core';
 import {
   DirectOta,
+  DirectOtaApkDownloadResult,
   DirectOtaProgressEvent,
   DirectOtaStatus,
   isDirectOtaAvailable,
@@ -14,11 +15,21 @@ export interface DownloadProgressDetails {
   phase?: string;
   downloadedBytes?: number;
   totalBytes?: number;
+  downloadedMb?: number;
+  totalMb?: number;
 }
 
 export interface NativeOtaDiagnostics {
   engine: 'direct' | 'capgo' | 'web';
   runningCommit: string;
+  installedVersionCode?: number;
+  installedVersionName?: string;
+  justUpdated?: boolean;
+  justUpdatedFromCode?: number;
+  hasCachedApk?: boolean;
+  cachedApkVersionCode?: number;
+  cachedApkVersionName?: string;
+  canRequestPackageInstalls?: boolean;
   activeBundleId?: string;
   activeVersion?: string;
   activeCommit?: string;
@@ -29,12 +40,18 @@ export interface NativeOtaDiagnostics {
 
 export interface AppReleaseInfo {
   version: string;
+  versionCode?: number;
+  installedVersionCode?: number;
+  installedVersionName?: string;
+  commitSha?: string;
+  sourceLabel?: string;
+  checkedAtFormatted?: string;
   name: string;
   notes: string;
   bundleUrl?: string; // Direct OTA bundle zip URL (for live update without installing APK)
   bundleSizeBytes?: number; // Byte size of bundle.zip for transparent mobile UX
   checksum?: string; // SHA-256 checksum of bundle.zip required by CapgoUpdater
-  apkDownloadUrl?: string; // Fallback direct APK link
+  apkDownloadUrl?: string; // Direct verified APK URL
   publishedAt: string;
   hasUpdate: boolean;
   isLiveUpdate?: boolean; // True if OTA live update bundle is available
@@ -87,7 +104,7 @@ export function parseReleaseNotes(rawNotes: string, version?: string): ParsedRel
   };
 }
 
-export const CURRENT_APP_VERSION = '1.0.0';
+export const CURRENT_APP_VERSION = '1.0.5';
 export const CURRENT_BUILD_COMMIT =
   ((import.meta as any).env?.VITE_COMMIT_SHA as string) || '1ea0fa4'; // Injected build commit SHA
 export const GITHUB_REPO = 'kumardevanshu7/Habits-Seen-Mob';
@@ -193,6 +210,14 @@ export async function getNativeOtaDiagnostics(): Promise<NativeOtaDiagnostics> {
       return {
         engine: 'direct',
         runningCommit: CURRENT_BUILD_COMMIT,
+        installedVersionCode: status.nativeVersionCode,
+        installedVersionName: status.nativeVersionName,
+        justUpdated: status.justUpdated,
+        justUpdatedFromCode: status.justUpdatedFromCode,
+        hasCachedApk: status.hasCachedApk,
+        cachedApkVersionCode: status.cachedApkVersionCode,
+        cachedApkVersionName: status.cachedApkVersionName,
+        canRequestPackageInstalls: status.canRequestPackageInstalls,
         activeBundleId: status.activeBundleId || undefined,
         activeVersion: status.activeVersion || undefined,
         activeCommit: status.activeCommit || undefined,
@@ -245,53 +270,112 @@ export async function checkForAppUpdate(): Promise<AppReleaseInfo> {
   try {
     const activeCommit = await getEffectiveBuildCommit();
 
-    // 1. Check recent official GitHub Releases (no-store + cache-buster) so skipped intermediate
-    // updates are bypassed cleanly and the newest complete release is always selected.
+    // 0. Preferred native multi-source check (GitHub Contents API + Releases + Raw + jsDelivr, cache-bypassed)
+    if (isDirectOtaAvailable()) {
+      try {
+        const res = await DirectOta.checkApkUpdate({ runningCommit: activeCommit });
+        const displayVersion = res.fetchedCommit
+          ? `${res.fetchedVersionName || CURRENT_APP_VERSION}-${res.fetchedCommit}`
+          : res.fetchedVersionName || CURRENT_APP_VERSION;
+        return {
+          version: displayVersion,
+          versionCode: res.fetchedVersionCode || undefined,
+          installedVersionCode: res.installedVersionCode || undefined,
+          installedVersionName: res.installedVersionName || CURRENT_APP_VERSION,
+          commitSha: res.fetchedCommit || undefined,
+          sourceLabel: res.sourceLabel || 'GitHub Releases',
+          checkedAtFormatted: res.checkedAtFormatted || undefined,
+          name: `HabitSeen v${res.fetchedVersionName || CURRENT_APP_VERSION}`,
+          notes:
+            res.notes ||
+            'Verified HabitSeen update ready for direct in-app APK installation.',
+          apkDownloadUrl:
+            res.apkUrl ||
+            `https://github.com/${GITHUB_REPO}/releases/latest/download/HabitSeen.apk`,
+          bundleUrl: res.bundleUrl || undefined,
+          checksum: res.bundleChecksum || undefined,
+          bundleSizeBytes:
+            typeof res.bundleSizeBytes === 'number' && res.bundleSizeBytes > 0
+              ? res.bundleSizeBytes
+              : undefined,
+          publishedAt: res.updatedAt || new Date().toISOString(),
+          hasUpdate: Boolean(res.updateAvailable),
+          isLiveUpdate: Boolean(res.bundleUrl),
+        };
+      } catch (nativeErr) {
+        console.warn('Native checkApkUpdate fallback to web GitHub API:', nativeErr);
+      }
+    }
+
+    // 1. Check recent official GitHub Releases + /releases/latest (GitHub's /releases list sorts tags
+    // lexicographically by tag name instead of publish timestamp, which previously put v1.0.0-e8d5fe5 above v1.0.0-a0cec63!)
     let latestRelease: any = null;
     let pendingUploadRelease: any = null;
     let releaseCheckError: string | null = null;
     const cacheBust = Date.now();
     try {
-      const res = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8&_ts=${cacheBust}`,
-        {
+      const headers = { Accept: 'application/vnd.github.v3+json' };
+      const [listRes, latestTagRes] = await Promise.all([
+        fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20&_ts=${cacheBust}`, {
           cache: 'no-store',
-          headers: {
-            Accept: 'application/vnd.github.v3+json',
-          },
-        }
-      );
-      if (res.ok) {
-        const releases = await res.json();
-        if (Array.isArray(releases)) {
-          const validReleases = releases.filter((r: any) => !r.draft && !r.prerelease);
-          const newest = validReleases[0] || null;
-          const withBundle = validReleases.find(
-            (r: any) =>
-              Array.isArray(r.assets) &&
-              r.assets.some((a: any) => a.name?.toLowerCase() === 'bundle.zip')
-          );
+          headers,
+        }),
+        fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest?_ts=${cacheBust}`, {
+          cache: 'no-store',
+          headers,
+        }).catch(() => null),
+      ]);
 
-          // If the very latest release was created moments ago and bundle.zip is still uploading
-          // while an older release already has bundle.zip, avoid falsely presenting the stale one.
-          if (newest && withBundle && newest.id !== withBundle.id) {
-            const newestTag = (newest.tag_name || '').replace(/^v/i, '').trim();
-            if (isReleaseNewer(newestTag, CURRENT_APP_VERSION, activeCommit)) {
-              pendingUploadRelease = newest;
+      const combined: any[] = [];
+      if (latestTagRes && latestTagRes.ok) {
+        const latestObj = await latestTagRes.json().catch(() => null);
+        if (latestObj && !latestObj.draft && !latestObj.prerelease) {
+          combined.push(latestObj);
+        }
+      }
+
+      if (listRes.ok) {
+        const releases = await listRes.json();
+        if (Array.isArray(releases)) {
+          for (const r of releases) {
+            if (!r?.draft && !r?.prerelease && !combined.some((x) => x.id === r.id)) {
+              combined.push(r);
             }
           }
-
-          latestRelease =
-            withBundle ||
-            validReleases.find((r: any) => Array.isArray(r.assets) && r.assets.length > 0) ||
-            newest ||
-            null;
         }
-      } else if (res.status !== 404) {
+      } else if (!combined.length && listRes.status !== 404) {
         releaseCheckError =
-          res.status === 403 || res.status === 429
+          listRes.status === 403 || listRes.status === 429
             ? 'GitHub API rate limit reached. Please try again in a few minutes.'
-            : `GitHub Releases returned HTTP ${res.status}.`;
+            : `GitHub Releases returned HTTP ${listRes.status}.`;
+      }
+
+      if (combined.length > 0) {
+        // Always sort strictly newest-first by publish/create timestamp
+        const releaseTime = (r: any) =>
+          Date.parse(r?.published_at || r?.created_at || '') || 0;
+        const validReleases = [...combined].sort((a, b) => releaseTime(b) - releaseTime(a));
+
+        const newest = validReleases[0] || null;
+        const withBundle = validReleases.find(
+          (r: any) =>
+            Array.isArray(r.assets) &&
+            r.assets.some((a: any) => a.name?.toLowerCase() === 'bundle.zip')
+        );
+
+        // If the newest release is still uploading bundle.zip, avoid falling back to a stale release
+        if (newest && withBundle && newest.id !== withBundle.id) {
+          const newestTag = (newest.tag_name || '').replace(/^v/i, '').trim();
+          if (isReleaseNewer(newestTag, CURRENT_APP_VERSION, activeCommit)) {
+            pendingUploadRelease = newest;
+          }
+        }
+
+        latestRelease =
+          withBundle ||
+          validReleases.find((r: any) => Array.isArray(r.assets) && r.assets.length > 0) ||
+          newest ||
+          null;
       }
     } catch (err: any) {
       releaseCheckError = err?.message || 'Could not reach GitHub Releases.';
@@ -599,5 +683,73 @@ export async function restartApp(bundleId?: string | null): Promise<void> {
   } else {
     window.location.reload();
   }
+}
+
+export async function downloadAndInstallApk(
+  apkUrl: string | undefined,
+  expectedVersionCode: number | undefined,
+  onProgress?: (details: DownloadProgressDetails) => void
+): Promise<DirectOtaApkDownloadResult> {
+  if (!Capacitor.isNativePlatform()) {
+    for (let p = 15; p <= 100; p += 20) {
+      onProgress?.({ percent: p, downloadedMb: (p / 100) * 9.8, totalMb: 9.8, phase: p === 100 ? 'ready' : 'downloading' });
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return {
+      status: 'INSTALL_LAUNCHED',
+      apkReady: true,
+      archiveVersionCode: expectedVersionCode || 5,
+      archiveVersionName: CURRENT_APP_VERSION,
+    };
+  }
+
+  let listener: any = null;
+  try {
+    listener = await DirectOta.addListener('downloadProgress', (event: DirectOtaProgressEvent) => {
+      onProgress?.({
+        percent: Math.min(100, Math.max(0, Math.round(event.percent || 0))),
+        phase: event.phase,
+        downloadedBytes: event.downloadedBytes,
+        totalBytes: event.totalBytes,
+        downloadedMb: event.downloadedMb,
+        totalMb: event.totalMb,
+      });
+    });
+
+    return await DirectOta.downloadAndInstallApk({
+      apkUrl:
+        apkUrl ||
+        `https://github.com/${GITHUB_REPO}/releases/latest/download/HabitSeen.apk`,
+      expectedVersionCode: expectedVersionCode || 0,
+    });
+  } finally {
+    if (listener && typeof listener.remove === 'function') {
+      Promise.resolve(listener.remove()).catch(() => {});
+    }
+  }
+}
+
+export async function openApkInstallerPopup(): Promise<{
+  status: string;
+  canInstallPackages: boolean;
+}> {
+  if (!isDirectOtaAvailable()) {
+    throw new Error('Native APK installer popup requires Android build.');
+  }
+  return await DirectOta.openApkInstallerPopup();
+}
+
+export async function acknowledgeJustUpdated(): Promise<void> {
+  if (isDirectOtaAvailable()) {
+    await DirectOta.acknowledgeJustUpdated().catch(() => {});
+  }
+}
+
+export async function relaunchNativeApp(): Promise<void> {
+  if (isDirectOtaAvailable()) {
+    await DirectOta.relaunchApp();
+    return;
+  }
+  window.location.reload();
 }
 

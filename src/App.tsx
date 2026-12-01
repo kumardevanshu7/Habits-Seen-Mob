@@ -75,6 +75,9 @@ const MotivationalReelsModal = lazy(() =>
 const BrandLegalModal = lazy(() =>
   import('./components/brand/BrandLegalModal').then((m) => ({ default: m.BrandLegalModal }))
 );
+const OtaUpdateModal = lazy(() =>
+  import('./components/updates/OtaUpdateModal').then((m) => ({ default: m.OtaUpdateModal }))
+);
 
 type AppTab = 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
 
@@ -166,12 +169,19 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Inform Capacitor Live Updater that React mounted cleanly (arms rollback safety if mount fails)
+  // Inform Capacitor Live Updater that React mounted cleanly & schedule silent update check
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    CapacitorUpdater.notifyAppReady().catch((e) => {
-      console.warn('CapacitorUpdater notifyAppReady error:', e);
-    });
+    if (Capacitor.isNativePlatform()) {
+      CapacitorUpdater.notifyAppReady().catch((e) => {
+        console.warn('CapacitorUpdater notifyAppReady error:', e);
+      });
+    }
+    const timer = setTimeout(() => {
+      void import('./stores/useUpdateStore')
+        .then((m) => m.useUpdateStore.getState().initStartupCheck())
+        .catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
   }, []);
 
   // Global mobile back-gesture (popstate) listener
@@ -797,6 +807,11 @@ export const App: React.FC = () => {
           />
         </Suspense>
       )}
+
+      {/* VERIFIED NATIVE APK & OTA UPDATE MODAL */}
+      <Suspense fallback={null}>
+        <OtaUpdateModal />
+      </Suspense>
 
       {/* DOUBLE-BACK EXIT TOAST */}
       {showExitToast && (

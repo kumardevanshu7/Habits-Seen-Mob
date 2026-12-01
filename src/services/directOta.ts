@@ -4,6 +4,8 @@ export interface DirectOtaProgressEvent {
   percent: number;
   downloadedBytes: number;
   totalBytes: number;
+  downloadedMb?: number;
+  totalMb?: number;
   phase: string;
 }
 
@@ -19,10 +21,52 @@ export interface DirectOtaStatus {
   activeDirExists: boolean;
   nativeVersionCode: number;
   nativeVersionName: string;
+  installedCommit?: string;
+  justUpdated?: boolean;
+  justUpdatedFromCode?: number;
+  hasCachedApk?: boolean;
+  cachedApkVersionCode?: number;
+  cachedApkVersionName?: string;
+  canRequestPackageInstalls?: boolean;
+}
+
+export interface DirectOtaApkCheckResult {
+  updateAvailable: boolean;
+  installedVersionCode: number;
+  installedVersionName: string;
+  installedCommit: string;
+  fetchedVersionCode: number;
+  fetchedVersionName: string;
+  fetchedCommit: string;
+  apkUrl: string;
+  bundleUrl?: string;
+  bundleChecksum?: string;
+  bundleSizeBytes?: number;
+  notes: string;
+  updatedAt: string;
+  sourceLabel: string;
+  checkedAtFormatted: string;
+}
+
+export interface DirectOtaApkDownloadResult {
+  status: 'INSTALL_LAUNCHED' | 'NEEDS_PERMISSION' | 'MISSING_APK' | 'FAILED';
+  apkReady: boolean;
+  archiveVersionCode: number;
+  archiveVersionName: string;
+  mirrorUsed?: string;
+  canInstallPackages?: boolean;
 }
 
 export interface DirectOtaPlugin {
   getStatus(): Promise<DirectOtaStatus>;
+  checkApkUpdate(options?: { runningCommit?: string }): Promise<DirectOtaApkCheckResult>;
+  downloadAndInstallApk(options: {
+    apkUrl?: string;
+    expectedVersionCode?: number;
+  }): Promise<DirectOtaApkDownloadResult>;
+  openApkInstallerPopup(): Promise<{ status: string; canInstallPackages: boolean }>;
+  acknowledgeJustUpdated(): Promise<void>;
+  relaunchApp(): Promise<void>;
   downloadAndStage(options: {
     url: string;
     version: string;
@@ -47,6 +91,10 @@ export interface DirectOtaPlugin {
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (event: DirectOtaProgressEvent) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'apkInstallerLaunched',
+    listenerFunc: (event: { status: string; canInstallPackages: boolean }) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 

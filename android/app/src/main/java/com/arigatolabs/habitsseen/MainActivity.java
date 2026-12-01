@@ -13,4 +13,10 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         DirectOtaPlugin.armBootWatchdogIfNeeded(this);
     }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        DirectOtaPlugin.handleActivityResume(this);
+    }
 }

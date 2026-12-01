@@ -37,6 +37,9 @@ android/app/*.iml
 bundle.zip
 *.jks
 *.keystore
+keystore.properties
+android/keystore.properties
+public/apk/*.apk
 *.dex
 *.class
 
