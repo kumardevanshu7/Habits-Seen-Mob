@@ -13,6 +13,8 @@ import {
   Calendar,
   Link2,
   CheckSquare,
+  Hash,
+  Clock,
 } from 'lucide-react';
 import clsx from 'clsx';
 import confetti from 'canvas-confetti';
@@ -20,6 +22,8 @@ import { computeHabitStreaks, evaluateHabitSuccess, getPairSlotIds } from '../..
 import { HabitActionsModal } from './HabitActionsModal';
 import { PairSlotsGroup } from './PairSlotsGroup';
 import { ChecklistPartsGroup } from './ChecklistPartsGroup';
+import { NumericCounterControl } from './NumericCounterControl';
+import { TimerTrackerControl, formatTimerClock } from './TimerTrackerControl';
 
 interface HabitCardProps {
   habit: Habit;
@@ -110,18 +114,68 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   // State for Numeric Value
   const [currentNum, setCurrentNum] = useState<number>(dayLog?.valueNumeric ?? 0);
+  const numericGoal = habit.config.numeric?.goal ?? 1;
+  const numericUnit = habit.config.numeric?.unit || '';
+  const numericOperator = habit.config.numeric?.operator || 'AT_LEAST';
 
   // State for Timer Logging
   const targetSeconds = habit.config.timer?.targetSeconds || 1500;
-  const currentLoggedSeconds = dayLog?.valueTimerSeconds ?? 0;
+  const timerOperator = habit.config.timer?.operator || 'AT_LEAST';
+  const [currentTimerSecs, setCurrentTimerSecs] = useState<number>(dayLog?.valueTimerSeconds ?? 0);
 
   useEffect(() => {
     if (dayLog) {
-      if (typeof dayLog.valueNumeric === 'number') setCurrentNum(dayLog.valueNumeric);
+      setCurrentNum(typeof dayLog.valueNumeric === 'number' ? dayLog.valueNumeric : 0);
+      setCurrentTimerSecs(typeof dayLog.valueTimerSeconds === 'number' ? dayLog.valueTimerSeconds : 0);
     } else {
       setCurrentNum(0);
+      setCurrentTimerSecs(0);
     }
   }, [dayLog]);
+
+  const handleLockedAttempt = () => {
+    if (isDateLocked) {
+      showLockedNotice();
+    } else if (isCompleted) {
+      showCompletedLockedNotice();
+    }
+  };
+
+  const handleCommitNumeric = (nextValue: number) => {
+    if (isDateLocked || isCompleted) {
+      handleLockedAttempt();
+      return;
+    }
+    const cleanVal = Math.max(0, nextValue);
+    setCurrentNum(cleanVal);
+
+    const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
+      ...dayLog,
+      valueNumeric: cleanVal,
+    });
+    if (willComplete) {
+      confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+    }
+    logHabit(habit.id, dateKey, { valueNumeric: cleanVal });
+  };
+
+  const handleCommitTimer = (nextSeconds: number) => {
+    if (isDateLocked || isCompleted) {
+      handleLockedAttempt();
+      return;
+    }
+    const cleanSecs = Math.max(0, Math.floor(nextSeconds));
+    setCurrentTimerSecs(cleanSecs);
+
+    const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
+      ...dayLog,
+      valueTimerSeconds: cleanSecs,
+    });
+    if (willComplete) {
+      confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+    }
+    logHabit(habit.id, dateKey, { valueTimerSeconds: cleanSecs });
+  };
 
   // YES / NO TOGGLE
   const handleToggleYesNo = () => {
@@ -209,6 +263,15 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       ? `${completedChecklistIds.length}/${checklistItems.length}`
       : null;
 
+  const numericTargetTag =
+    numericOperator === 'LESS_THAN'
+      ? `< ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`
+      : numericOperator === 'EXACTLY'
+      ? `= ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`
+      : numericOperator === 'ANY_VALUE'
+      ? `> 0${numericUnit ? ` ${numericUnit}` : ''}`
+      : `${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`;
+
   // Calculate Progress Percentage for Progress Bar
   const progressPercent = useMemo(() => {
     if (isCompleted) return 100;
@@ -218,18 +281,25 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         : 0;
     }
     if (habit.type === 'NUMERIC') {
-      const goal = habit.config.numeric?.goal || 1;
-      return Math.min(100, Math.round((currentNum / goal) * 100));
+      const { progressRatio } = evaluateHabitSuccess(habit, {
+        ...dayLog,
+        valueNumeric: currentNum,
+      });
+      return Math.min(100, Math.round(progressRatio * 100));
     }
     if (habit.type === 'TIMER') {
-      return Math.min(100, Math.round((currentLoggedSeconds / targetSeconds) * 100));
+      const { progressRatio } = evaluateHabitSuccess(habit, {
+        ...dayLog,
+        valueTimerSeconds: currentTimerSecs,
+      });
+      return Math.min(100, Math.round(progressRatio * 100));
     }
     if (habit.type === 'CHECKLIST') {
       const total = checklistItems.length || 1;
       return Math.min(100, Math.round((completedChecklistIds.length / total) * 100));
     }
     return 0;
-  }, [isCompleted, habit.type, allPairSlotIds.length, completedPairSlots.length, currentNum, habit.config, currentLoggedSeconds, targetSeconds, checklistItems.length, completedChecklistIds.length]);
+  }, [isCompleted, habit, dayLog, allPairSlotIds.length, completedPairSlots.length, currentNum, currentTimerSecs, checklistItems.length, completedChecklistIds.length]);
 
   const priorityLabel = habit.schedule.priority >= 70 ? 'High' : habit.schedule.priority >= 40 ? 'Medium' : 'Low';
   const priorityBg =
@@ -310,9 +380,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 {habit.name}
               </h3>
 
-              {/* CATEGORY CUSTOM COLOR BADGE */}
-              {category && (
-                <div className="mb-2 flex items-center gap-1.5 flex-wrap">
+              {/* CATEGORY & HABIT TYPE BADGES */}
+              <div className="mb-2 flex items-center gap-1.5 flex-wrap">
+                {category && (
                   <span
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
                     style={{
@@ -327,22 +397,36 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     />
                     {category.name}
                   </span>
+                )}
 
-                  {habit.type === 'PAIR' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
-                      <Link2 size={9} />
-                      {allPairSlotIds.length === 2 ? `50/50 · ${multiBadgeLabel}` : `Chunks · ${multiBadgeLabel}`}
-                    </span>
-                  )}
+                {habit.type === 'PAIR' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                    <Link2 size={9} />
+                    {allPairSlotIds.length === 2 ? `50/50 · ${multiBadgeLabel}` : `Chunks · ${multiBadgeLabel}`}
+                  </span>
+                )}
 
-                  {habit.type === 'CHECKLIST' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                      <CheckSquare size={9} />
-                      Chunks · {multiBadgeLabel}
-                    </span>
-                  )}
-                </div>
-              )}
+                {habit.type === 'CHECKLIST' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    <CheckSquare size={9} />
+                    Chunks · {multiBadgeLabel}
+                  </span>
+                )}
+
+                {habit.type === 'NUMERIC' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
+                    <Hash size={9} />
+                    {numericTargetTag}
+                  </span>
+                )}
+
+                {habit.type === 'TIMER' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                    <Clock size={9} />
+                    {formatTimerClock(targetSeconds)}
+                  </span>
+                )}
+              </div>
 
               {habit.type === 'PAIR' && pairList.length > 0 && (
                 <div className="mb-2.5">
@@ -366,6 +450,39 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   />
                 </div>
               )}
+
+              {habit.type === 'NUMERIC' && (
+                <div className="mb-2.5">
+                  <NumericCounterControl
+                    value={currentNum}
+                    hasLogged={dayLog?.valueNumeric !== undefined}
+                    goal={numericGoal}
+                    unit={numericUnit}
+                    operator={numericOperator}
+                    isCompleted={isCompleted}
+                    isLocked={isDateLocked || isCompleted}
+                    compact
+                    onCommitValue={handleCommitNumeric}
+                    onLockedAttempt={handleLockedAttempt}
+                  />
+                </div>
+              )}
+
+              {habit.type === 'TIMER' && (
+                <div className="mb-2.5">
+                  <TimerTrackerControl
+                    loggedSeconds={currentTimerSecs}
+                    hasLogged={dayLog?.valueTimerSeconds !== undefined}
+                    targetSeconds={targetSeconds}
+                    operator={timerOperator}
+                    isCompleted={isCompleted}
+                    isLocked={isDateLocked || isCompleted}
+                    compact
+                    onCommitSeconds={handleCommitTimer}
+                    onLockedAttempt={handleLockedAttempt}
+                  />
+                </div>
+              )}
             </div>
 
             <div>
@@ -380,7 +497,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 />
               </div>
 
-              {/* BOTTOM ROW: STREAK PILL + CHECK BUTTON */}
+              {/* BOTTOM ROW: STREAK PILL + CHECK / STATUS ACTION */}
               <div className="flex items-center justify-between gap-1.5 pt-0.5">
                 <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-bold shrink-0">
                   <Flame size={11} className="text-amber-500 fill-amber-500" />
@@ -403,6 +520,42 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                       {isCompleted
                         ? 'Done ✓'
                         : `${progressPercent}% (${multiBadgeLabel})`}
+                    </span>
+                  </span>
+                ) : habit.type === 'NUMERIC' ? (
+                  <span
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0',
+                      isCompleted
+                        ? 'bg-emerald-500 text-white'
+                        : currentNum > 0 || dayLog?.valueNumeric !== undefined
+                        ? 'bg-sky-100 text-sky-800'
+                        : 'bg-zinc-100 text-zinc-600'
+                    )}
+                  >
+                    {isCompleted && <Check size={10} strokeWidth={3} />}
+                    <span>
+                      {isCompleted
+                        ? 'Done ✓'
+                        : numericOperator === 'ANY_VALUE'
+                        ? `${currentNum}`
+                        : `${currentNum}/${numericGoal}`}
+                    </span>
+                  </span>
+                ) : habit.type === 'TIMER' ? (
+                  <span
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0',
+                      isCompleted
+                        ? 'bg-emerald-500 text-white'
+                        : currentTimerSecs > 0
+                        ? 'bg-indigo-100 text-indigo-800'
+                        : 'bg-zinc-100 text-zinc-600'
+                    )}
+                  >
+                    {isCompleted && <Check size={10} strokeWidth={3} />}
+                    <span>
+                      {isCompleted ? 'Done ✓' : `${progressPercent}%`}
                     </span>
                   </span>
                 ) : (
@@ -485,6 +638,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   : (habit.type === 'PAIR' && completedPairSlots.length > 0) ||
                     (habit.type === 'CHECKLIST' && completedChecklistIds.length > 0)
                   ? `Progress (${multiBadgeLabel})`
+                  : habit.type === 'NUMERIC' && (currentNum > 0 || dayLog?.valueNumeric !== undefined)
+                  ? `Progress (${currentNum}/${numericGoal})`
+                  : habit.type === 'TIMER' && currentTimerSecs > 0
+                  ? `Progress (${formatTimerClock(currentTimerSecs)})`
                   : 'Ongoing'}
               </span>
 
@@ -524,6 +681,20 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   Chunks ({multiBadgeLabel})
                 </span>
               )}
+
+              {habit.type === 'NUMERIC' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">
+                  <Hash size={11} />
+                  {numericTargetTag}
+                </span>
+              )}
+
+              {habit.type === 'TIMER' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
+                  <Clock size={11} />
+                  {formatTimerClock(targetSeconds)}
+                </span>
+              )}
             </div>
 
             {/* PAIR SLOTS GROUP (LEFT o—|—o RIGHT) */}
@@ -549,6 +720,39 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               </div>
             )}
 
+            {/* NUMERIC STEPPER & DIRECT INPUT */}
+            {habit.type === 'NUMERIC' && (
+              <div className="mb-3.5">
+                <NumericCounterControl
+                  value={currentNum}
+                  hasLogged={dayLog?.valueNumeric !== undefined}
+                  goal={numericGoal}
+                  unit={numericUnit}
+                  operator={numericOperator}
+                  isCompleted={isCompleted}
+                  isLocked={isDateLocked || isCompleted}
+                  onCommitValue={handleCommitNumeric}
+                  onLockedAttempt={handleLockedAttempt}
+                />
+              </div>
+            )}
+
+            {/* TIMER STOPWATCH & DURATION TRACKER */}
+            {habit.type === 'TIMER' && (
+              <div className="mb-3.5">
+                <TimerTrackerControl
+                  loggedSeconds={currentTimerSecs}
+                  hasLogged={dayLog?.valueTimerSeconds !== undefined}
+                  targetSeconds={targetSeconds}
+                  operator={timerOperator}
+                  isCompleted={isCompleted}
+                  isLocked={isDateLocked || isCompleted}
+                  onCommitSeconds={handleCommitTimer}
+                  onLockedAttempt={handleLockedAttempt}
+                />
+              </div>
+            )}
+
             {/* PROGRESS BAR */}
             <div className="w-full bg-zinc-100 rounded-full h-2 mb-4 overflow-hidden p-0.5 border border-zinc-200/40">
               <div
@@ -560,7 +764,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               />
             </div>
 
-            {/* FOOTER ROW: STREAK BADGE + DATE + CHECK ACTION */}
+            {/* FOOTER ROW: STREAK BADGE + DATE + CHECK / STATUS ACTION */}
             <div className="flex items-center justify-between gap-3 pt-1">
               {/* Dynamic Streak Badge (Replaced dummy avatars) */}
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-xs font-bold shrink-0">
@@ -591,6 +795,42 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                       {isCompleted
                         ? 'Done ✓'
                         : `${progressPercent}% (${multiBadgeLabel})`}
+                    </span>
+                  </span>
+                ) : habit.type === 'NUMERIC' ? (
+                  <span
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono font-bold shrink-0',
+                      isCompleted
+                        ? 'bg-emerald-500 text-white'
+                        : currentNum > 0 || dayLog?.valueNumeric !== undefined
+                        ? 'bg-sky-100 text-sky-800'
+                        : 'bg-zinc-100 text-zinc-600'
+                    )}
+                  >
+                    {isCompleted && <Check size={12} strokeWidth={3} />}
+                    <span>
+                      {isCompleted
+                        ? 'Done ✓'
+                        : numericOperator === 'ANY_VALUE'
+                        ? `${currentNum} ${numericUnit}`.trim()
+                        : `${progressPercent}% (${currentNum}/${numericGoal})`}
+                    </span>
+                  </span>
+                ) : habit.type === 'TIMER' ? (
+                  <span
+                    className={clsx(
+                      'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono font-bold shrink-0',
+                      isCompleted
+                        ? 'bg-emerald-500 text-white'
+                        : currentTimerSecs > 0
+                        ? 'bg-indigo-100 text-indigo-800'
+                        : 'bg-zinc-100 text-zinc-600'
+                    )}
+                  >
+                    {isCompleted && <Check size={12} strokeWidth={3} />}
+                    <span>
+                      {isCompleted ? 'Done ✓' : `${progressPercent}%`}
                     </span>
                   </span>
                 ) : (
