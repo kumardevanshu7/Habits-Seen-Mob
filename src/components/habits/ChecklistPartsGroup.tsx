@@ -30,7 +30,7 @@ export const ChecklistPartsGroup: React.FC<ChecklistPartsGroupProps> = ({
     <div
       className={clsx(
         'grid gap-2',
-        items.length >= 5 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
+        items.length === 3 ? 'grid-cols-3' : items.length >= 5 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
       )}
     >
       {items.map((item, idx) => {

@@ -751,12 +751,12 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           {/* ============================================================ */}
           {wizardStep === 2 && (
             <div className="space-y-4 animate-in fade-in duration-200">
-              {/* HABIT MODE SELECTOR: SINGLE (1), PAIR (2), MULTI-PART (3-6+) */}
+              {/* HABIT MODE SELECTOR: NORMAL HABIT VS DIVIDED HABIT (50/50 OR 3-6 CHUNKS) */}
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-1">
                   Choose Habit Mode
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -764,7 +764,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       if (nameError) setNameError('');
                     }}
                     className={clsx(
-                      'p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-all flex flex-col gap-1.5 cursor-pointer',
+                      'p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2.5 cursor-pointer',
                       type !== 'PAIR' && type !== 'CHECKLIST'
                         ? 'border-primary bg-primary/10 text-ink ring-2 ring-primary/25 shadow-xs'
                         : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
@@ -772,20 +772,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   >
                     <div
                       className={clsx(
-                        'w-7 h-7 rounded-xl flex items-center justify-center shrink-0',
+                        'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
                         type !== 'PAIR' && type !== 'CHECKLIST'
                           ? 'bg-primary text-white'
                           : 'bg-surface-bone text-charcoal'
                       )}
                     >
-                      <ToggleLeft size={16} />
+                      <ToggleLeft size={18} />
                     </div>
                     <div className="min-w-0">
-                      <span className="block text-xs font-bold text-ink truncate">
-                        Single (1)
+                      <span className="block text-xs sm:text-sm font-bold text-ink">
+                        Normal Habit
                       </span>
-                      <span className="block text-[10px] text-charcoal/80 leading-tight mt-0.5">
-                        1 standalone habit
+                      <span className="block text-[11px] text-charcoal/80 leading-snug mt-0.5">
+                        1 task (Yes/No, Numeric, Timer)
                       </span>
                     </div>
                   </button>
@@ -793,77 +793,41 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setType('PAIR');
+                      if (type !== 'PAIR' && type !== 'CHECKLIST') {
+                        setType('PAIR');
+                      }
                       if (nameError) setNameError('');
                     }}
                     className={clsx(
-                      'p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-all flex flex-col gap-1.5 cursor-pointer',
-                      type === 'PAIR'
+                      'p-3 rounded-2xl border-2 text-left transition-all flex items-start gap-2.5 cursor-pointer',
+                      type === 'PAIR' || type === 'CHECKLIST'
                         ? 'border-purple-600 bg-purple-50 text-ink ring-2 ring-purple-500/25 shadow-xs'
                         : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
                     )}
                   >
                     <div
                       className={clsx(
-                        'w-7 h-7 rounded-xl flex items-center justify-center shrink-0',
-                        type === 'PAIR' ? 'bg-purple-600 text-white' : 'bg-surface-bone text-charcoal'
-                      )}
-                    >
-                      <Link2 size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-xs font-bold text-ink truncate">
-                        Pair (2)
-                      </span>
-                      <span className="block text-[10px] text-charcoal/80 leading-tight mt-0.5">
-                        Left o—|—o Right
-                      </span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setType('CHECKLIST');
-                      if (!habitToEdit && checklistItems.length < 3) {
-                        setChecklistItems([
-                          { id: `item-${Date.now()}-1`, text: '', isStarred: false },
-                          { id: `item-${Date.now()}-2`, text: '', isStarred: false },
-                          { id: `item-${Date.now()}-3`, text: '', isStarred: false },
-                        ]);
-                      }
-                      if (nameError) setNameError('');
-                    }}
-                    className={clsx(
-                      'p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-all flex flex-col gap-1.5 cursor-pointer',
-                      type === 'CHECKLIST'
-                        ? 'border-emerald-600 bg-emerald-50 text-ink ring-2 ring-emerald-500/25 shadow-xs'
-                        : 'border-hairline bg-surface-card hover:bg-surface-bone text-charcoal'
-                    )}
-                  >
-                    <div
-                      className={clsx(
-                        'w-7 h-7 rounded-xl flex items-center justify-center shrink-0',
-                        type === 'CHECKLIST'
-                          ? 'bg-emerald-600 text-white'
+                        'w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+                        type === 'PAIR' || type === 'CHECKLIST'
+                          ? 'bg-purple-600 text-white'
                           : 'bg-surface-bone text-charcoal'
                       )}
                     >
-                      <CheckSquare size={16} />
+                      <Link2 size={18} />
                     </div>
                     <div className="min-w-0">
-                      <span className="block text-xs font-bold text-ink truncate">
-                        Combo (3–6)
+                      <span className="block text-xs sm:text-sm font-bold text-ink">
+                        Divided Habit
                       </span>
-                      <span className="block text-[10px] text-charcoal/80 leading-tight mt-0.5">
-                        All parts = done
+                      <span className="block text-[11px] text-charcoal/80 leading-snug mt-0.5">
+                        50/50 Pair (2) ya 3–6 Chunks
                       </span>
                     </div>
                   </button>
                 </div>
               </div>
 
-              {/* SINGLE HABIT TARGET TYPE (YES/NO, NUMERIC, TIMER) */}
+              {/* NORMAL HABIT TARGET TYPE (YES/NO, NUMERIC, TIMER) */}
               {type !== 'PAIR' && type !== 'CHECKLIST' && (
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-2 ml-1">
@@ -917,19 +881,97 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
               {/* HABIT NAME & INPUTS */}
               <div className="space-y-4 p-4 bg-surface-card rounded-2xl border border-hairline shadow-2xs">
+                {/* DIVIDED HABIT CHUNK COUNT SELECTOR (2 = 50/50 PAIR, OR 3, 4, 5, 6 CHUNKS) */}
+                {(type === 'PAIR' || type === 'CHECKLIST') && (
+                  <div className="p-3 rounded-2xl bg-purple-50/70 border border-purple-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="text-xs font-bold text-purple-950 block">
+                          Divide Habit Into Chunks
+                        </span>
+                        <span className="text-[11px] text-purple-800/80">
+                          {type === 'PAIR'
+                            ? '50/50 Pair (2 tasks) — dono complete hone par habit pura hoga'
+                            : `${checklistItems.length} Chunks — sabhi parts complete hone par habit pura hoga`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {[2, 3, 4, 5, 6].map((cnt) => {
+                        const isSelected =
+                          (cnt === 2 && type === 'PAIR') ||
+                          (cnt >= 3 && type === 'CHECKLIST' && checklistItems.length === cnt);
+                        return (
+                          <button
+                            key={cnt}
+                            type="button"
+                            onClick={() => {
+                              setNameError('');
+                              if (cnt === 2) {
+                                // Switch to 50/50 Pair preserving first 2 chunk labels
+                                if (type === 'CHECKLIST') {
+                                  setPairs([
+                                    {
+                                      id: pairs[0]?.id || 'pair-1',
+                                      leftTitle: checklistItems[0]?.text || pairs[0]?.leftTitle || '',
+                                      rightTitle: checklistItems[1]?.text || pairs[0]?.rightTitle || '',
+                                    },
+                                  ]);
+                                }
+                                setType('PAIR');
+                              } else {
+                                // Switch to 3-6 Chunks preserving existing labels cleanly
+                                setChecklistCondition('ALL_MANDATORY');
+                                setChecklistItems((prev) => {
+                                  const seedFirst =
+                                    type === 'PAIR'
+                                      ? [
+                                          { id: `item-${Date.now()}-1`, text: pairs[0]?.leftTitle || '', isStarred: false },
+                                          { id: `item-${Date.now()}-2`, text: pairs[0]?.rightTitle || '', isStarred: false },
+                                        ]
+                                      : prev;
+                                  if (seedFirst.length >= cnt) {
+                                    return seedFirst.slice(0, cnt);
+                                  }
+                                  const extra = Array.from({ length: cnt - seedFirst.length }, (_, i) => ({
+                                    id: `item-${Date.now()}-${seedFirst.length + i + 1}`,
+                                    text: '',
+                                    isStarred: false,
+                                  }));
+                                  return [...seedFirst, ...extra];
+                                });
+                                setType('CHECKLIST');
+                              }
+                            }}
+                            className={clsx(
+                              'px-3 py-1.5 rounded-full text-xs font-bold transition-all border cursor-pointer',
+                              isSelected
+                                ? 'bg-purple-600 text-white border-purple-700 shadow-xs'
+                                : 'bg-white text-charcoal border-hairline hover:bg-purple-50'
+                            )}
+                          >
+                            {cnt === 2 ? '2 (50/50)' : `${cnt} Chunks`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <Input
                   label={
                     type === 'PAIR'
-                      ? 'Pair Habit Name (Optional — auto-fills from Left ↔ Right)'
+                      ? 'Habit Title (Optional — auto-fills from 50/50 tasks)'
                       : type === 'CHECKLIST'
-                      ? 'Combo Habit Name (e.g. Morning Routine, Study Flow)'
+                      ? `Habit Title (Divided into ${checklistItems.length} Chunks)`
                       : 'Habit Name'
                   }
                   placeholder={
                     type === 'PAIR'
-                      ? 'e.g. Daily Routine, AM/PM Skincare'
+                      ? 'e.g. Daily Skincare, Routine'
                       : type === 'CHECKLIST'
-                      ? 'e.g. Complete Morning Routine (3–6 steps)'
+                      ? 'e.g. Morning Routine, Study Flow'
                       : type === 'YES_NO'
                       ? 'e.g. Cold Shower, No Social Media'
                       : type === 'NUMERIC'
@@ -1142,91 +1184,22 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   </div>
                 )}
 
-                {/* 3. MULTI-PART / CHECKLIST TYPE CONFIG (3, 4, 5, 6+ ITEMS) */}
+                {/* 3. MULTI-CHUNK CONFIG (3, 4, 5, 6+ CHUNKS) */}
                 {type === 'CHECKLIST' && (
                   <div className="pt-2 border-t border-hairline space-y-3">
-                    <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-between gap-3 flex-wrap">
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                          <CheckSquare size={14} className="text-emerald-600 shrink-0" />
-                          Multi-Part Habit (3–6+ Parts)
-                        </span>
-                        <p className="text-[11px] text-emerald-800/80 mt-0.5">
-                          Har part card pe tap karke mark kar sakte ho — jab sabhi complete honge tab yeh habit pura hoga!
-                        </p>
-                      </div>
-
-                      {/* Quick Part Count Selector */}
-                      <div className="flex items-center gap-1">
-                        {[3, 4, 5, 6].map((cnt) => (
-                          <button
-                            key={cnt}
-                            type="button"
-                            onClick={() => {
-                              setChecklistItems((prev) => {
-                                if (prev.length === cnt) return prev;
-                                if (prev.length < cnt) {
-                                  const extra = Array.from({ length: cnt - prev.length }, (_, i) => ({
-                                    id: `item-${Date.now()}-${prev.length + i + 1}`,
-                                    text: '',
-                                    isStarred: false,
-                                  }));
-                                  return [...prev, ...extra];
-                                }
-                                return prev.slice(0, cnt);
-                              });
-                            }}
-                            className={clsx(
-                              'w-7 h-7 rounded-full text-xs font-mono font-bold transition-all border cursor-pointer',
-                              checklistItems.length === cnt
-                                ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
-                                : 'bg-white text-charcoal border-hairline hover:bg-emerald-50'
-                            )}
-                            title={`Set ${cnt} parts`}
-                          >
-                            {cnt}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                      <CustomSelect<typeof checklistCondition>
-                        label={`Completion Rule (${checklistItems.filter((i) => i.text.trim()).length} parts)`}
-                        value={checklistCondition}
-                        options={[
-                          { value: 'ALL_MANDATORY', label: 'All parts must be completed' },
-                          { value: 'STARRED_ONLY', label: 'Starred (★) parts only' },
-                          { value: 'CUSTOM_MIN_ITEMS', label: 'Custom minimum count' },
-                        ]}
-                        onChange={(val) => setChecklistCondition(val)}
-                      />
-
-                      {checklistCondition === 'CUSTOM_MIN_ITEMS' && (
-                        <Input
-                          label="Minimum parts required"
-                          type="number"
-                          min={1}
-                          max={checklistItems.length || 1}
-                          value={customMinCount}
-                          onChange={(e) => setCustomMinCount(Number(e.target.value))}
-                        />
-                      )}
-                    </div>
-
-                    {/* Directly Editable Multi-Part Inputs */}
-                    <div className="space-y-2 pt-1 max-h-56 overflow-y-auto">
+                    {/* Directly Editable Multi-Chunk Inputs */}
+                    <div className="space-y-2 max-h-56 overflow-y-auto">
                       {checklistItems.map((item, idx) => (
                         <div
                           key={item.id}
                           className="flex items-center gap-2 p-2 bg-surface-bone rounded-xl border border-hairline"
                         >
-                          <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-full bg-purple-100 text-purple-800 text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
                             {idx + 1}
                           </span>
                           <input
                             type="text"
-                            placeholder={`Part #${idx + 1} (e.g. Warmup, Set 1, Cool down)`}
+                            placeholder={`Chunk #${idx + 1} (e.g. Warmup, Set 1, Cool down)`}
                             value={item.text}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -1235,27 +1208,14 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                                 prev.map((it) => (it.id === item.id ? { ...it, text: val } : it))
                               );
                             }}
-                            className="flex-1 min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg border border-hairline focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="flex-1 min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg border border-hairline focus:outline-none focus:ring-2 focus:ring-purple-500"
                           />
-                          {checklistCondition === 'STARRED_ONLY' && (
-                            <button
-                              type="button"
-                              onClick={() => toggleStarItem(item.id)}
-                              className={clsx(
-                                'p-1 rounded-full transition-colors shrink-0',
-                                item.isStarred ? 'text-amber-500' : 'text-stone hover:text-ink'
-                              )}
-                              title="Mark as Starred (Critical)"
-                            >
-                              <Star size={17} fill={item.isStarred ? 'currentColor' : 'none'} />
-                            </button>
-                          )}
-                          {checklistItems.length > 1 && (
+                          {checklistItems.length > 2 && (
                             <button
                               type="button"
                               onClick={() => removeChecklistItem(item.id)}
                               className="p-1 text-stone hover:text-red-500 rounded-full transition-colors shrink-0"
-                              title="Remove part"
+                              title="Remove chunk"
                             >
                               <Trash2 size={15} />
                             </button>
@@ -1267,7 +1227,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Quick add another part..."
+                        placeholder="Add another chunk..."
                         value={newItemText}
                         onChange={(e) => setNewItemText(e.target.value)}
                         onKeyDown={(e) => {
@@ -1297,7 +1257,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                           }
                         }}
                       >
-                        <Plus size={14} /> Add Part
+                        <Plus size={14} /> Add Chunk
                       </Button>
                     </div>
 
@@ -1338,23 +1298,13 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   </div>
                 )}
 
-                {/* 4. PAIR HABIT BUILDER (STRICTLY 1 PAIR: LEFT o—|—o RIGHT) */}
+                {/* 4. 50/50 DIVIDED PAIR HABIT BUILDER (STRICTLY 2 HALVES) */}
                 {type === 'PAIR' && (
                   <div className="pt-2 border-t border-hairline space-y-3.5">
-                    <div className="p-3 rounded-2xl bg-purple-50/80 border border-purple-200/80">
-                      <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-                        <Link2 size={14} className="text-purple-600 shrink-0" />
-                        Pair Habit Rule (Strictly 2 Sides)
-                      </span>
-                      <p className="text-[11px] text-purple-800/80 mt-0.5">
-                        Dono sides (Left &amp; Right) mark karne par yeh habit complete maana jayega!
-                      </p>
-                    </div>
-
-                    {/* Quick Presets */}
+                    {/* Quick 50/50 Presets */}
                     <div className="space-y-1.5">
                       <span className="text-[11px] font-bold text-charcoal block ml-0.5">
-                        Quick Pair Templates
+                        Quick 50/50 Templates
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {[
@@ -1379,55 +1329,46 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-bone hover:bg-purple-50 text-charcoal hover:text-purple-800 border border-hairline hover:border-purple-300 text-[11px] font-semibold transition-all cursor-pointer"
                           >
                             <span>{preset.left}</span>
-                            <span className="text-rose-500 font-bold">↔</span>
+                            <span className="text-purple-500 font-bold">|</span>
                             <span>{preset.right}</span>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    {/* Single Left o—|—o Right Input Row */}
+                    {/* 50% | 50% Split Inputs */}
                     {(() => {
                       const activePair = pairs[0] || { id: 'pair-1', leftTitle: '', rightTitle: '' };
                       return (
                         <div className="p-3 rounded-2xl bg-surface-bone/70 border border-hairline space-y-2">
                           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-charcoal">
-                            <span>Left Side</span>
-                            <span>Right Side</span>
+                            <span>First Half (50%)</span>
+                            <span>Second Half (50%)</span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="grid grid-cols-2 rounded-xl border-2 border-zinc-200 overflow-hidden divide-x-2 divide-zinc-200 bg-white">
                             <input
                               type="text"
-                              placeholder="Left (e.g. Morning Routine)"
+                              placeholder="e.g. Morning Routine"
                               value={activePair.leftTitle}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 if (nameError) setNameError('');
                                 setPairs([{ ...activePair, leftTitle: val }]);
                               }}
-                              className="flex-1 min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-2.5 rounded-xl border border-hairline focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              className="min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-2.5 focus:outline-none focus:bg-purple-50/40"
                             />
-
-                            {/* o—|—o link divider */}
-                            <div className="flex items-center shrink-0 px-0.5" aria-hidden="true">
-                              <span className="w-2 h-2 rounded-full border-2 border-rose-500 bg-white" />
-                              <span className="w-1.5 h-0.5 bg-rose-500" />
-                              <span className="w-0.5 h-5 bg-rose-500 rounded-full" />
-                              <span className="w-1.5 h-0.5 bg-rose-500" />
-                              <span className="w-2 h-2 rounded-full border-2 border-rose-500 bg-white" />
-                            </div>
 
                             <input
                               type="text"
-                              placeholder="Right (e.g. Night Routine)"
+                              placeholder="e.g. Night Routine"
                               value={activePair.rightTitle}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 if (nameError) setNameError('');
                                 setPairs([{ ...activePair, rightTitle: val }]);
                               }}
-                              className="flex-1 min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-2.5 rounded-xl border border-hairline focus:outline-none focus:ring-2 focus:ring-purple-500"
+                              className="min-w-0 bg-white text-ink text-xs sm:text-sm font-medium px-3 py-2.5 focus:outline-none focus:bg-purple-50/40"
                             />
                           </div>
                         </div>

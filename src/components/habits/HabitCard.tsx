@@ -331,14 +331,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   {habit.type === 'PAIR' && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
                       <Link2 size={9} />
-                      Pair {multiBadgeLabel}
+                      {allPairSlotIds.length === 2 ? `50/50 · ${multiBadgeLabel}` : `Chunks · ${multiBadgeLabel}`}
                     </span>
                   )}
 
                   {habit.type === 'CHECKLIST' && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                       <CheckSquare size={9} />
-                      Combo {multiBadgeLabel}
+                      Chunks · {multiBadgeLabel}
                     </span>
                   )}
                 </div>
@@ -401,10 +401,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={10} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? habit.type === 'PAIR'
-                          ? 'Paired ✓'
-                          : 'All Done ✓'
-                        : `${multiBadgeLabel} Done`}
+                        ? 'Done ✓'
+                        : `${progressPercent}% (${multiBadgeLabel})`}
                     </span>
                   </span>
                 ) : (
@@ -516,14 +514,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               {habit.type === 'PAIR' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
                   <Link2 size={11} />
-                  Pair ({multiBadgeLabel})
+                  {allPairSlotIds.length === 2 ? `50/50 (${multiBadgeLabel})` : `Chunks (${multiBadgeLabel})`}
                 </span>
               )}
 
               {habit.type === 'CHECKLIST' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                   <CheckSquare size={11} />
-                  Combo ({multiBadgeLabel})
+                  Chunks ({multiBadgeLabel})
                 </span>
               )}
             </div>
@@ -591,10 +589,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     {isCompleted && <Check size={12} strokeWidth={3} />}
                     <span>
                       {isCompleted
-                        ? habit.type === 'PAIR'
-                          ? 'Paired ✓'
-                          : 'All Done ✓'
-                        : `${multiBadgeLabel} Done`}
+                        ? 'Done ✓'
+                        : `${progressPercent}% (${multiBadgeLabel})`}
                     </span>
                   </span>
                 ) : (
