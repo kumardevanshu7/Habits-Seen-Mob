@@ -137,10 +137,11 @@ public final class OtaUpdateManager {
         }
 
         // 2. GitHub Releases API (latest + timestamp-sorted releases with HabitSeen.apk)
+        RemoteManifest releaseManifest = null;
         try {
-            final RemoteManifest relManifest = fetchLatestReleaseManifest(cb);
-            if (relManifest != null) {
-                candidates.add(relManifest);
+            releaseManifest = fetchLatestReleaseManifest(cb);
+            if (releaseManifest != null) {
+                candidates.add(releaseManifest);
             }
         } catch (final Exception e) {
             if (lastError.isEmpty()) {
@@ -182,9 +183,32 @@ public final class OtaUpdateManager {
             return out;
         }
 
-        // Pick highest valid versionCode; break ties by preferring release entries (have apkUrl & commitSha) or newest updatedAt
-        RemoteManifest best = null;
+        // Prevent advertising an unreleased version.json build if apkUrl points to /releases/latest/
+        // and the GitHub Release asset is still on an older versionCode (e.g. while CI is still building).
+        final List<RemoteManifest> downloadableCandidates = new ArrayList<>();
         for (final RemoteManifest m : candidates) {
+            final boolean pointsToLatestRelease =
+                m.apkUrl != null && m.apkUrl.contains("/releases/latest/");
+            if (pointsToLatestRelease &&
+                releaseManifest != null &&
+                releaseManifest.versionCode > 0 &&
+                m.versionCode > releaseManifest.versionCode) {
+                Log.i(
+                    TAG,
+                    "Manifest versionCode " + m.versionCode + " exceeds latest GitHub Release " +
+                    releaseManifest.versionCode + " (CI build pending or unavailable); deferring to published release."
+                );
+                continue;
+            }
+            downloadableCandidates.add(m);
+        }
+        if (downloadableCandidates.isEmpty()) {
+            downloadableCandidates.addAll(candidates);
+        }
+
+        // Pick highest valid versionCode; prefer direct GitHub Release immutable asset URL when versions match
+        RemoteManifest best = null;
+        for (final RemoteManifest m : downloadableCandidates) {
             if (best == null) {
                 best = m;
                 continue;
@@ -194,10 +218,15 @@ public final class OtaUpdateManager {
             } else if (m.versionCode == best.versionCode) {
                 final long tM = parseIsoMillis(m.updatedAt);
                 final long tBest = parseIsoMillis(best.updatedAt);
-                if (tM > tBest || (tM == tBest && best.commitSha.isEmpty() && !m.commitSha.isEmpty())) {
+                if ("GitHub Releases".equals(m.sourceLabel) && !"GitHub Releases".equals(best.sourceLabel)) {
+                    // Preserve notes from manifest if release notes are short, but take verified release URLs & commitSha
+                    if ((m.notes == null || m.notes.isEmpty()) && best.notes != null) {
+                        m.notes = best.notes;
+                    }
+                    best = m;
+                } else if (tM > tBest || (tM == tBest && best.commitSha.isEmpty() && !m.commitSha.isEmpty())) {
                     best = m;
                 } else if (best.bundleUrl.isEmpty() && !m.bundleUrl.isEmpty()) {
-                    // Merge release assets onto manifest winner if version matches
                     best.bundleUrl = m.bundleUrl;
                     best.bundleChecksum = m.bundleChecksum;
                     best.bundleSizeBytes = m.bundleSizeBytes;
@@ -481,7 +510,9 @@ public final class OtaUpdateManager {
                 if (asset == null) continue;
                 final String name = asset.optString("name", "").toLowerCase(Locale.ROOT);
                 final String dlUrl = asset.optString("browser_download_url", "");
-                if (name.endsWith(".apk") && m.apkUrl.isEmpty()) {
+                if (name.equals("habitseen.apk")) {
+                    m.apkUrl = dlUrl;
+                } else if (name.endsWith(".apk") && m.apkUrl.isEmpty()) {
                     m.apkUrl = dlUrl;
                 } else if (name.equals("bundle.zip")) {
                     m.bundleUrl = dlUrl;

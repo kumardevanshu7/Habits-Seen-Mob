@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.6",
+  "versionCode": 7,
+  "versionName": "1.0.7",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed modal mobile clipping, Goal Target leading zero clearing, Complete & Lock toggle for Numeric/Timer, Timer progress slider, 1-time Security-verified Past Entries calendar, Perfect Day toast auto-fade & offset, and Habit Break badge/timestamp UI.",
+  "notes": "Fixed OTA stale mirror versionCode mismatch when GitHub Release build is pending, added Google Maven Central mirror to eliminate CI 429 failures, plus all v1.0.6 UI, lock, timer slider, and 1-time past entry fixes.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-01T21:00:00.000Z"
+  "updatedAt": "2026-12-01T21:10:00.000Z"
 }
