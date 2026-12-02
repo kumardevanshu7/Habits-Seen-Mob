@@ -141,7 +141,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
                     </span>
                   )}
                 </div>
-                <h3 className="font-display font-bold text-base sm:text-lg text-ink mt-1 truncate">
+                <h3 className="font-display font-bold text-base sm:text-lg text-ink mt-1 break-words leading-snug">
                   {challenge.name}
                 </h3>
               </div>

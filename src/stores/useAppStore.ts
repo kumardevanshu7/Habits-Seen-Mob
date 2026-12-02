@@ -732,13 +732,50 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   updateHabit: async (updated) => {
-    const { currentUser } = get();
-    if (currentUser) {
-      await updateHabitInDb(currentUser.uid, updated);
+    const state = get();
+    const recomputed = buildHabitWithRecomputedStats(updated, state.logs);
+    const updatedHabits = state.habits.map((h) => (h.id === updated.id ? recomputed : h));
+
+    if (state.currentUser) {
+      await updateHabitInDb(state.currentUser.uid, recomputed);
     }
-    set((s) => ({
-      habits: s.habits.map((h) => (h.id === updated.id ? updated : h)),
-    }));
+
+    let updatedUser = state.user;
+    if (state.user && state.currentUser) {
+      const todayKey = getTodayKey();
+      const pd = checkPerfectDayTransition(
+        updatedHabits,
+        state.logs,
+        todayKey,
+        state.user.gamification?.perfectDaysCompleted || [],
+        state.user.gamification?.hearts ?? 5,
+        state.user.gamification?.maxHearts ?? 5
+      );
+      if (pd.extraBonusXp !== 0 || pd.justAwarded) {
+        const newTotalXp = Math.max(0, state.user.gamification.totalXp + pd.extraBonusXp);
+        const lvlInfo = levelFromXp(newTotalXp);
+        const newMaxHearts = calculateMaxHearts(newTotalXp);
+        const newHearts = Math.min(newMaxHearts, (state.user.gamification.hearts ?? 5) + pd.bonusHeartHealed);
+        updatedUser = {
+          ...state.user,
+          gamification: {
+            ...state.user.gamification,
+            totalXp: newTotalXp,
+            level: lvlInfo.level,
+            levelTitle: lvlInfo.title,
+            hearts: newHearts,
+            maxHearts: newMaxHearts,
+            perfectDaysCompleted: pd.updatedPerfectDays,
+          },
+        };
+        await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+      }
+    }
+
+    set({
+      habits: updatedHabits,
+      ...(updatedUser !== state.user ? { user: updatedUser } : {}),
+    });
   },
 
   reorderHabits: async (orderedList) => {

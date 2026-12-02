@@ -31,24 +31,24 @@ export const LandingPage: React.FC = () => {
 
       {/* 1. TOP NAVBAR */}
       <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md border-b border-hairline safe-top pt-4 sm:pt-0">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <img
               src="/android-chrome-192x192.png"
               alt="HabitSeen Logo"
-              className="w-9 h-9 rounded-xl object-contain shadow-xs"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-contain shadow-xs shrink-0"
             />
-            <span className="font-display font-bold text-xl text-ink tracking-tight">
+            <span className="font-display font-bold text-lg sm:text-xl text-ink tracking-tight truncate">
               HabitSeen
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => handleOpenAuth('login')}
-              className="text-xs sm:text-sm font-semibold"
+              className="text-xs sm:text-sm font-semibold px-2.5 sm:px-3.5"
             >
               Sign In
             </Button>
@@ -56,7 +56,7 @@ export const LandingPage: React.FC = () => {
               variant="primary"
               size="sm"
               onClick={() => handleOpenAuth('signup')}
-              className="text-xs sm:text-sm"
+              className="text-xs sm:text-sm px-3 sm:px-4 whitespace-nowrap"
             >
               Get Started Free
             </Button>
@@ -76,7 +76,7 @@ export const LandingPage: React.FC = () => {
         </h1>
 
         <p className="text-charcoal text-base sm:text-xl max-w-2xl mx-auto mt-6 leading-relaxed">
-          The all-in-one habit system featuring <strong className="text-ink">4 behavioral models</strong>, real-time <strong className="text-ink">abstinence stopwatches</strong>, and the gamified <strong className="text-ink">"Will Habit"</strong> leveling engine.
+          The all-in-one habit system featuring <strong className="text-ink">5 behavioral modes</strong>, real-time <strong className="text-ink">abstinence stopwatches</strong>, and the gamified <strong className="text-ink">&ldquo;Will Habit&rdquo;</strong> leveling engine.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-8">
@@ -121,10 +121,10 @@ export const LandingPage: React.FC = () => {
               <Target size={26} />
             </div>
             <h3 className="font-display font-bold text-lg text-ink">
-              4 Behavioral Models
+              5 Behavioral Modes
             </h3>
             <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
-              Track simple <strong>Yes/No</strong> habits, <strong>Numeric targets</strong> with custom operators, <strong>Interactive Timers</strong>, and <strong>Checklists</strong>. Need flexibility? Enable <strong>Just Tracking</strong> to log past days freely with zero health penalties.
+              Track simple <strong>Yes/No</strong> habits, <strong>Numeric</strong> targets, <strong>Timers</strong>, <strong>50/50 Pairs</strong>, and <strong>Multi-Part Checklists</strong>. Prefer flexibility? Use <strong>Just Tracking</strong> to log &amp; edit any date freely with zero heart penalties.
             </p>
           </div>
 

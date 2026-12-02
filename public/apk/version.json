@@ -1,8 +1,8 @@
 {
-  "versionCode": 15,
-  "versionName": "1.0.15",
+  "versionCode": 16,
+  "versionName": "1.0.16",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Mobile Navbar truncation & responsiveness polish, spacious multi-part mobile grids, inline Sign Out confirmation, accurate Active Habits counts, and direct pencil Edit.",
+  "notes": "Fixed Onboarding local timezone anchor date, LogMissed unlock guard, Challenge title wrapping, update build code fallback, live stats recompute on habit edits, and unified HabitSeen branding.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T11:45:00.000Z"
+  "updatedAt": "2026-12-02T12:00:00.000Z"
 }

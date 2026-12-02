@@ -7,6 +7,7 @@ import { CustomSelect, SelectOption } from '../ui/CustomSelect';
 import { ShieldCheck, Sparkles, Award, ArrowRight, AlertTriangle } from 'lucide-react';
 import { UserProfile } from '../../types/habit';
 import { GAME_RULES } from '../../constants/gamification';
+import { getTodayKey } from '../../utils/dateMath';
 
 const GENDER_OPTIONS: SelectOption<UserProfile['gender']>[] = [
   { value: 'male', label: 'Male' },
@@ -31,7 +32,7 @@ export const OnboardingModal: React.FC = () => {
   const [relationStatus, setRelationStatus] = useState<UserProfile['relationStatus']>('prefer_not_to_say');
   const [gender, setGender] = useState<UserProfile['gender']>('other');
   const [startingPointDate, setStartingPointDate] = useState<string>(
-    () => new Date().toISOString().split('T')[0]
+    () => getTodayKey()
   );
   const [loading, setLoading] = useState(false);
 
@@ -131,7 +132,7 @@ export const OnboardingModal: React.FC = () => {
                 <ShieldCheck size={32} />
               </div>
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-ink tracking-tight">
-                Welcome to HabitsSeen
+                Welcome to HabitSeen
               </h2>
               <p className="text-charcoal text-sm mt-1 max-w-sm mx-auto">
                 Set up your profile to calibrate your personal habit engine and gamified discipline score.
@@ -187,8 +188,13 @@ export const OnboardingModal: React.FC = () => {
                 <Input
                   label="Official Starting Point Anchor Date"
                   type="date"
+                  max={getTodayKey()}
                   value={startingPointDate}
-                  onChange={(e) => setStartingPointDate(e.target.value)}
+                  onChange={(e) => {
+                    const picked = e.target.value;
+                    const today = getTodayKey();
+                    setStartingPointDate(picked > today ? today : picked);
+                  }}
                   required
                 />
 

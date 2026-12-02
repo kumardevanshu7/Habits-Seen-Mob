@@ -81,6 +81,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
         valueYesNo: false,
         valueNumeric: 0,
         valueTimerSeconds: 0,
+        allowUnlock: true,
       });
       onClose();
     } catch (err: any) {

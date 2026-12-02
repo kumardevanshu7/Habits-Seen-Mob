@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { useUpdateStore } from '../../stores/useUpdateStore';
 import {
   CURRENT_APP_VERSION,
+  CURRENT_APP_VERSION_CODE,
   CURRENT_BUILD_COMMIT,
   parseReleaseNotes,
 } from '../../services/updateService';
@@ -48,7 +49,8 @@ export const OtaUpdateModal: React.FC = () => {
   const isOpen = dialogState !== 'hidden';
   if (!isOpen) return null;
 
-  const installedCode = diagnostics?.installedVersionCode || updateInfo?.installedVersionCode || 5;
+  const installedCode =
+    diagnostics?.installedVersionCode || updateInfo?.installedVersionCode || CURRENT_APP_VERSION_CODE;
   const installedName = diagnostics?.installedVersionName || CURRENT_APP_VERSION;
   const parsed = updateInfo
     ? parseReleaseNotes(updateInfo.notes, updateInfo.version)

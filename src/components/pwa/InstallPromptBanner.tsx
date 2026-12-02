@@ -121,7 +121,7 @@ export const InstallPromptBanner: React.FC = () => {
             </div>
             <div>
               <p className="font-display font-bold text-xs sm:text-sm text-white leading-tight">
-                Install HabitsSeen
+                Install HabitSeen
               </p>
               <p className="text-[11px] text-stone font-medium">
                 Fast 1-tap homescreen access &amp; habit tracking

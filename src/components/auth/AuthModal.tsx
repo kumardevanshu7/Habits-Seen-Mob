@@ -120,7 +120,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       isBusy={loading}
-      title={mode === 'login' ? 'Log In to HabitsSeen' : 'Create Your HabitsSeen Account'}
+      title={mode === 'login' ? 'Log In to HabitSeen' : 'Create Your HabitSeen Account'}
       subtitle={
         mode === 'login'
           ? 'Sign in with your email or Google account to restore your progress.'
