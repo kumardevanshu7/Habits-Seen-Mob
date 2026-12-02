@@ -688,6 +688,10 @@ export const App: React.FC = () => {
                 setIsCreateHabitOpen(true);
               }}
               onOpenHabitDetails={(habit) => setInspectedHabit(habit)}
+              onEditHabit={(habit) => {
+                setEditingHabit(habit);
+                setIsCreateHabitOpen(true);
+              }}
             />
           )}
 

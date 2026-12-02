@@ -135,6 +135,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
   // Error validation & loading
   const [nameError, setNameError] = useState('');
+  const [scheduleError, setScheduleError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = React.useRef(false);
 
@@ -149,6 +150,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       setShowPerDateEditor(false);
       setEditingDateModalKey(null);
       setPerDatePicker(getTodayKey());
+      setScheduleError('');
     }
     if (habitToEdit && isOpen) {
       setSelectedCategoryId(habitToEdit.categoryId || categories[0]?.id || 'cat-others');
@@ -351,9 +353,71 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
 
   const totalDays = calculateDaysBetween(startDate, endDate);
 
+  const validateStep2 = (): boolean => {
+    const primaryPair = pairs[0] || { id: 'pair-1', leftTitle: '', rightTitle: '' };
+    const singlePair = {
+      id: primaryPair.id || 'pair-1',
+      leftTitle: primaryPair.leftTitle.trim(),
+      rightTitle: primaryPair.rightTitle.trim(),
+    };
+
+    if (type === 'PAIR' && (!singlePair.leftTitle || !singlePair.rightTitle)) {
+      setWizardStep(2);
+      setNameError('Enter both Left and Right side names for this Pair');
+      return false;
+    }
+
+    const cleanedChecklist = checklistItems
+      .map((it) => ({ ...it, text: it.text.trim() }))
+      .filter((it) => it.text.length > 0);
+    if (type === 'CHECKLIST' && cleanedChecklist.length === 0) {
+      setWizardStep(2);
+      setNameError('Enter at least 1 part for this multi-part habit');
+      return false;
+    }
+
+    const resolvedName =
+      name.trim() ||
+      (type === 'PAIR' && singlePair.leftTitle && singlePair.rightTitle
+        ? `${singlePair.leftTitle} ↔ ${singlePair.rightTitle}`
+        : '');
+    if (!resolvedName) {
+      setWizardStep(2);
+      setNameError('Please enter a habit name');
+      return false;
+    }
+
+    if (type === 'NUMERIC' && numericOp !== 'ANY_VALUE') {
+      const parsedGoal = parseFloat(numericGoalInput);
+      if (!numericGoalInput.trim() || !Number.isFinite(parsedGoal) || parsedGoal <= 0) {
+        setWizardStep(2);
+        setNameError('Enter a goal target greater than 0');
+        return false;
+      }
+    }
+
+    if (type === 'TIMER' && timerOp !== 'ANY_VALUE') {
+      const totalSecs = parseHMSToSeconds(
+        Number(timerHours) || 0,
+        Number(timerMinutes) || 0,
+        Number(timerSecs) || 0
+      );
+      if (totalSecs <= 0) {
+        setWizardStep(2);
+        setNameError('Set a target duration greater than 0 seconds');
+        return false;
+      }
+    }
+
+    setNameError('');
+    return true;
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (submittingRef.current || isSubmitting) return;
+
+    if (!validateStep2()) return;
 
     const primaryPair = pairs[0] || { id: 'pair-1', leftTitle: '', rightTitle: '' };
     const singlePair = {
@@ -363,23 +427,9 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
     };
     const cleanedPairs = singlePair.leftTitle || singlePair.rightTitle ? [singlePair] : [];
 
-    if (type === 'PAIR') {
-      if (!singlePair.leftTitle || !singlePair.rightTitle) {
-        setWizardStep(2);
-        setNameError('Please enter both Left and Right side names for this Pair');
-        return;
-      }
-    }
-
     const cleanedChecklistItems = checklistItems
       .map((it) => ({ ...it, text: it.text.trim() }))
       .filter((it) => it.text.length > 0);
-
-    if (type === 'CHECKLIST' && cleanedChecklistItems.length === 0) {
-      setWizardStep(2);
-      setNameError('Please enter at least 1 task part for this multi-part habit');
-      return;
-    }
 
     const resolvedName =
       name.trim() ||
@@ -387,25 +437,55 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         ? `${cleanedPairs[0].leftTitle} ↔ ${cleanedPairs[0].rightTitle}`
         : '');
 
-    if (!resolvedName) {
-      setWizardStep(2);
-      setNameError('Please enter a habit name');
+    // Validate Step 3 Schedule fields cleanly on Step 3
+    if (frequencyType === 'SPECIFIC_DAYS_OF_WEEK' && daysOfWeek.length === 0) {
+      setWizardStep(3);
+      setScheduleError('Select at least 1 day of the week');
       return;
     }
-    if (type === 'NUMERIC') {
-      const parsedGoal = parseFloat(numericGoalInput);
-      if (!numericGoalInput.trim() || !Number.isFinite(parsedGoal) || parsedGoal <= 0) {
-        setWizardStep(2);
-        setNameError('Please enter a goal target greater than 0');
+    const parsedDaysOfMonth = daysOfMonthStr
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !isNaN(n) && n >= 1 && n <= 31);
+    if (frequencyType === 'SPECIFIC_DAYS_OF_MONTH' && parsedDaysOfMonth.length === 0) {
+      setWizardStep(3);
+      setScheduleError('Enter valid day numbers between 1 and 31 (e.g. 1, 15, 30)');
+      return;
+    }
+    const parsedDaysOfYear = daysOfYearStr
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s));
+    if (frequencyType === 'SPECIFIC_DAYS_OF_YEAR' && parsedDaysOfYear.length === 0) {
+      setWizardStep(3);
+      setScheduleError('Enter valid MM-DD dates (e.g. 01-01, 12-25)');
+      return;
+    }
+    if (frequencyType === 'DAYS_PER_PERIOD') {
+      const parsedPeriodCount = parseInt(periodCountInput, 10);
+      const maxForPeriod = periodType === 'WEEK' ? 7 : periodType === 'MONTH' ? 31 : 366;
+      if (!Number.isFinite(parsedPeriodCount) || parsedPeriodCount < 1 || parsedPeriodCount > maxForPeriod) {
+        setWizardStep(3);
+        setScheduleError(`Enter between 1 and ${maxForPeriod} days per ${periodType.toLowerCase()}`);
+        return;
+      }
+    }
+    if (frequencyType === 'INTERVAL_REPEAT') {
+      const parsedInterval = parseInt(intervalDaysInput, 10);
+      if (!Number.isFinite(parsedInterval) || parsedInterval < 1) {
+        setWizardStep(3);
+        setScheduleError('Enter a repeat interval of at least 1 day');
         return;
       }
     }
     if (endDate && startDate && endDate < startDate) {
-      setWizardStep(2);
-      setNameError('End date cannot be earlier than start date');
+      setWizardStep(3);
+      setScheduleError('End date cannot be earlier than start date');
       return;
     }
+
     setNameError('');
+    setScheduleError('');
     submittingRef.current = true;
     setIsSubmitting(true);
 
@@ -416,20 +496,23 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         const parsedGoal = parseFloat(numericGoalInput);
         config.numeric = {
           operator: numericOp,
-          goal: Number.isFinite(parsedGoal) && parsedGoal > 0 ? parsedGoal : 1,
+          goal: numericOp === 'ANY_VALUE'
+            ? (Number.isFinite(parsedGoal) && parsedGoal > 0 ? parsedGoal : 1)
+            : Number.isFinite(parsedGoal) && parsedGoal > 0
+            ? parsedGoal
+            : 1,
           unit: numericUnit.trim() || 'units',
           suffix: 'a day',
         };
       } else if (type === 'TIMER') {
-        const totalSecs =
-          parseHMSToSeconds(
-            Number(timerHours) || 0,
-            Number(timerMinutes) || 0,
-            Number(timerSecs) || 0
-          ) || 60;
+        const rawSecs = parseHMSToSeconds(
+          Number(timerHours) || 0,
+          Number(timerMinutes) || 0,
+          Number(timerSecs) || 0
+        );
         config.timer = {
           operator: timerOp,
-          targetSeconds: totalSecs,
+          targetSeconds: rawSecs > 0 ? rawSecs : 60,
         };
       } else if (type === 'CHECKLIST') {
         config.checklist = {
@@ -448,15 +531,9 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       if (frequencyType === 'SPECIFIC_DAYS_OF_WEEK') {
         frequency.daysOfWeek = daysOfWeek;
       } else if (frequencyType === 'SPECIFIC_DAYS_OF_MONTH') {
-        frequency.daysOfMonth = daysOfMonthStr
-          .split(',')
-          .map((s) => parseInt(s.trim(), 10))
-          .filter((n) => !isNaN(n) && n >= 1 && n <= 31);
+        frequency.daysOfMonth = parsedDaysOfMonth;
       } else if (frequencyType === 'SPECIFIC_DAYS_OF_YEAR') {
-        frequency.daysOfYear = daysOfYearStr
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => s.length > 0);
+        frequency.daysOfYear = parsedDaysOfYear;
       } else if (frequencyType === 'DAYS_PER_PERIOD') {
         const parsedPeriodCount = parseInt(periodCountInput, 10);
         frequency.daysPerPeriod = {
@@ -724,11 +801,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (!name.trim()) {
-                  setNameError('Please enter a habit name');
-                  setWizardStep(2);
-                  return;
-                }
+                if (!validateStep2()) return;
                 setWizardStep(3);
               }}
               className={clsx(
@@ -1137,10 +1210,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       />
 
                       <Input
-                        label="Goal Target"
+                        label={numericOp === 'ANY_VALUE' ? 'Default Value (Optional)' : 'Goal Target'}
                         type="text"
                         inputMode="decimal"
-                        placeholder="e.g. 8"
+                        placeholder={numericOp === 'ANY_VALUE' ? '1' : 'e.g. 8'}
                         value={numericGoalInput}
                         onChange={(e) => {
                           const raw = e.target.value.replace(/[^0-9.]/g, '');
@@ -1150,7 +1223,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                           setNumericGoalInput(normalized);
                           if (nameError) setNameError('');
                         }}
-                        required
+                        required={numericOp !== 'ANY_VALUE'}
                       />
 
                       <div className="min-w-0">
@@ -1556,10 +1629,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   type="button"
                   variant="primary"
                   onClick={() => {
-                    if (!name.trim()) {
-                      setNameError('Please enter a habit name');
-                      return;
-                    }
+                    if (!validateStep2()) return;
                     setWizardStep(3);
                   }}
                   className="gap-1.5"
@@ -1589,18 +1659,21 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     { value: 'DAYS_PER_PERIOD', label: 'Some days per period' },
                     { value: 'INTERVAL_REPEAT', label: 'Repeat every X days' },
                   ]}
-                  onChange={(val) => setFrequencyType(val)}
+                  onChange={(val) => {
+                    setFrequencyType(val);
+                    if (scheduleError) setScheduleError('');
+                  }}
                 />
 
                 {/* Just Tracking Informational Guide */}
                 {frequencyType === 'JUST_TRACKING' && (
-                  <div className="p-3.5 bg-primary/10 border border-primary/20 rounded-xl space-y-1.5 animate-in fade-in duration-200">
+                  <div className="p-3.5 bg-primary/10 border border-primary/20 rounded-xl space-y-1 animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 text-primary font-bold text-xs">
                       <Sparkles size={14} className="text-primary shrink-0" />
-                      <span>Just Tracking Feature</span>
+                      <span>Just Tracking Mode</span>
                     </div>
                     <p className="text-[11px] text-charcoal leading-relaxed">
-                      This habit is <strong>not mandatory every day</strong> (e.g. applying serum, deep cleaning, reading). Whenever you do it, simply tick it on your dashboard or task calendar. Completed days <strong>permanently lock</strong>, and days you skip will <strong>never count as missed</strong>, break streaks, or reduce hearts.
+                      Flexible habit — log anytime and edit any date&apos;s value whenever needed. Skipped days never break streaks or lose hearts.
                     </p>
                   </div>
                 )}
@@ -1639,7 +1712,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     label="Days of Month (comma separated 1-31)"
                     placeholder="e.g. 1, 15, 30"
                     value={daysOfMonthStr}
-                    onChange={(e) => setDaysOfMonthStr(e.target.value)}
+                    onChange={(e) => {
+                      setDaysOfMonthStr(e.target.value);
+                      if (scheduleError) setScheduleError('');
+                    }}
                   />
                 )}
 
@@ -1648,7 +1724,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     label="Days of Year (MM-DD comma separated)"
                     placeholder="e.g. 01-01, 12-25"
                     value={daysOfYearStr}
-                    onChange={(e) => setDaysOfYearStr(e.target.value)}
+                    onChange={(e) => {
+                      setDaysOfYearStr(e.target.value);
+                      if (scheduleError) setScheduleError('');
+                    }}
                   />
                 )}
 
@@ -1659,7 +1738,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       type="text"
                       inputMode="numeric"
                       value={periodCountInput}
-                      onChange={(e) => setPeriodCountInput(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        setPeriodCountInput(e.target.value.replace(/\D/g, ''));
+                        if (scheduleError) setScheduleError('');
+                      }}
                     />
                     <CustomSelect<'WEEK' | 'MONTH' | 'YEAR'>
                       label="Period"
@@ -1669,7 +1751,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                         { value: 'MONTH', label: 'Per Month' },
                         { value: 'YEAR', label: 'Per Year' },
                       ]}
-                      onChange={(val) => setPeriodType(val)}
+                      onChange={(val) => {
+                        setPeriodType(val);
+                        if (scheduleError) setScheduleError('');
+                      }}
                     />
                   </div>
                 )}
@@ -1680,7 +1765,10 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                     type="text"
                     inputMode="numeric"
                     value={intervalDaysInput}
-                    onChange={(e) => setIntervalDaysInput(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setIntervalDaysInput(e.target.value.replace(/\D/g, ''));
+                      if (scheduleError) setScheduleError('');
+                    }}
                   />
                 )}
               </div>
@@ -1702,11 +1790,11 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                       }}
                       required={frequencyType !== 'JUST_TRACKING'}
                     />
-                    {startDate && startDate < getTodayKey() && (
+                    {startDate && startDate < getTodayKey() && frequencyType !== 'JUST_TRACKING' && (
                       <div className="mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 flex items-start gap-1.5">
                         <Info size={13} className="shrink-0 mt-0.5 text-amber-600" />
                         <span>
-                          <strong>Initial Past Date Allowed:</strong> You can set an earlier date when first creating this task. Once created, previous dates are locked from retroactive modification.
+                          <strong>Initial Past Date Allowed:</strong> You can set an earlier date when creating this task. After creation, past dates lock unless 1-time backfill is used.
                         </span>
                       </div>
                     )}
@@ -1831,6 +1919,15 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              {scheduleError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"
+                >
+                  {scheduleError}
+                </div>
+              )}
 
               {/* Step 3 Action Buttons (Pic 6 - Un-congested) */}
               <div className="flex items-center justify-between pt-3 border-t border-hairline gap-2">

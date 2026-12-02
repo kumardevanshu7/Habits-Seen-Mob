@@ -38,6 +38,7 @@ import {
 interface JustTrackingMonthCardProps {
   habit: Habit;
   onOpenDetails: (habit: Habit) => void;
+  onEdit?: (habit: Habit) => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   isFirst?: boolean;
@@ -50,6 +51,7 @@ const WEEKDAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
   habit,
   onOpenDetails,
+  onEdit,
   onMoveUp,
   onMoveDown,
   isFirst,
@@ -510,6 +512,7 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
         isOpen={isOptionsMenuOpen}
         onClose={() => setIsOptionsMenuOpen(false)}
         onOpenDetails={onOpenDetails}
+        onEdit={onEdit}
         onMoveUp={onMoveUp}
         onMoveDown={onMoveDown}
         isFirst={isFirst}

@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ArrowUp,
   ArrowDown,
+  BarChart2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Modal } from '../ui/Modal';
@@ -24,6 +25,7 @@ export interface HabitActionsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenDetails: (habit: Habit) => void;
+  onEdit?: (habit: Habit) => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   isFirst?: boolean;
@@ -39,6 +41,7 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
   isOpen,
   onClose,
   onOpenDetails,
+  onEdit,
   onMoveUp,
   onMoveDown,
   isFirst,
@@ -46,7 +49,7 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
 }) => {
   const { categories, addHabit, toggleArchiveHabit, deleteHabit, user } = useAppStore();
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
-  const [isSecurityModalOpen, setIsSecurityModalOpen] = useState(false);
+  const [securityAction, setSecurityAction] = useState<'delete' | 'edit' | null>(null);
 
   const category = categories.find((c) => c.id === habit.categoryId);
   const CategoryIcon =
@@ -75,18 +78,36 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
     }
   };
 
+  const handleEditRequest = () => {
+    onClose();
+    if (!onEdit) {
+      onOpenDetails(habit);
+      return;
+    }
+    if (hasSecurityGuard(user)) {
+      setSecurityAction('edit');
+    } else {
+      onEdit(habit);
+    }
+  };
+
   const handleDeleteRequest = () => {
     onClose();
     if (hasSecurityGuard(user)) {
-      setIsSecurityModalOpen(true);
+      setSecurityAction('delete');
     } else {
       setIsConfirmDeleteOpen(true);
     }
   };
 
   const handleSecuritySuccess = async () => {
-    setIsSecurityModalOpen(false);
-    await deleteHabit(habit.id);
+    const action = securityAction;
+    setSecurityAction(null);
+    if (action === 'edit') {
+      onEdit?.(habit);
+    } else if (action === 'delete') {
+      await deleteHabit(habit.id);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -179,13 +200,29 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
               }}
               className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50"
             >
+              <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <BarChart2 size={16} />
+              </div>
+              <div className="flex-1">
+                <span className="block font-bold">Analytics &amp; History</span>
+                <span className="block text-xs text-zinc-500 font-normal">
+                  View streaks, calendar, and activity logs
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleEditRequest}
+              className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50"
+            >
               <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
                 <Edit2 size={16} />
               </div>
               <div className="flex-1">
                 <span className="block font-bold">Edit Habit Details</span>
                 <span className="block text-xs text-zinc-500 font-normal">
-                  Modify title, reminders, and target frequency
+                  Modify title, goal, schedule, and entries
                 </span>
               </div>
             </button>
@@ -261,14 +298,22 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
         </div>
       </Modal>
 
-      {isSecurityModalOpen && (
+      {securityAction && (
         <SecurityModal
-          isOpen={isSecurityModalOpen}
-          onClose={() => setIsSecurityModalOpen(false)}
+          isOpen={Boolean(securityAction)}
+          onClose={() => setSecurityAction(null)}
           onSuccess={handleSecuritySuccess}
-          title="Security Authorization Required"
-          actionTitle={`Delete Habit: ${habit.name}`}
-          isDanger
+          title={
+            securityAction === 'edit'
+              ? 'Authorize Habit Editing'
+              : 'Security Authorization Required'
+          }
+          actionTitle={
+            securityAction === 'edit'
+              ? `Edit Habit: ${habit.name}`
+              : `Delete Habit: ${habit.name}`
+          }
+          isDanger={securityAction === 'delete'}
         />
       )}
     </>

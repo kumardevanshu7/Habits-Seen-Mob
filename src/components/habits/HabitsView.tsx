@@ -44,6 +44,7 @@ interface HabitsViewProps {
   onOpenCreateHabit: () => void;
   onOpenCreateHabitWithFrequency?: (freq: FrequencyType) => void;
   onOpenHabitDetails: (habit: Habit) => void;
+  onEditHabit?: (habit: Habit) => void;
   selectedCategory?: string;
   onSelectCategory?: (catId: string) => void;
   onOpenChallengesTab?: () => void;
@@ -55,6 +56,7 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
   onOpenCreateHabit,
   onOpenCreateHabitWithFrequency,
   onOpenHabitDetails,
+  onEditHabit,
   selectedCategory,
   onSelectCategory,
   onOpenChallengesTab,
@@ -1074,6 +1076,7 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
               key={habit.id}
               habit={habit}
               onOpenDetails={onOpenHabitDetails}
+              onEdit={onEditHabit}
               onMoveUp={() => handleMoveHabit(habit.id, 'up')}
               onMoveDown={() => handleMoveHabit(habit.id, 'down')}
               isFirst={habitIdx === 0}
@@ -1107,6 +1110,7 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
                 dateKey={selectedDate}
                 variant={viewMode}
                 onOpenDetails={onOpenHabitDetails}
+                onEdit={onEditHabit}
                 onMoveUp={() => handleMoveHabit(habit.id, 'up')}
                 onMoveDown={() => handleMoveHabit(habit.id, 'down')}
                 isFirst={habitIdx === 0}

@@ -27,6 +27,7 @@ interface HabitCardProps {
   habit: Habit;
   dateKey: string;
   onOpenDetails: (habit: Habit) => void;
+  onEdit?: (habit: Habit) => void;
   variant?: 'grid' | 'list';
   onMoveUp?: () => void;
   onMoveDown?: () => void;
@@ -38,6 +39,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   habit,
   dateKey,
   onOpenDetails,
+  onEdit,
   variant = 'grid',
   onMoveUp,
   onMoveDown,
@@ -584,6 +586,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                         ? canModifyNumericAfterComplete && currentNum > numericGoal
                           ? `Done · ${currentNum}`
                           : 'Done'
+                        : numericOperator === 'LESS_THAN' && currentNum >= numericGoal
+                        ? `Over (${currentNum}/${numericGoal})`
+                        : numericOperator === 'EXACTLY' && currentNum > numericGoal
+                        ? `Over (${currentNum}/${numericGoal})`
                         : numericOperator === 'ANY_VALUE'
                         ? `${currentNum}`
                         : `${currentNum}/${numericGoal}`}
@@ -686,7 +692,13 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     (habit.type === 'CHECKLIST' && completedChecklistIds.length > 0)
                   ? `Progress (${multiBadgeLabel})`
                   : habit.type === 'NUMERIC' && (currentNum > 0 || dayLog?.valueNumeric !== undefined)
-                  ? `Progress (${currentNum}/${numericGoal})`
+                  ? numericOperator === 'LESS_THAN' && currentNum >= numericGoal
+                    ? `Over limit (${currentNum}/${numericGoal})`
+                    : numericOperator === 'EXACTLY' && currentNum > numericGoal
+                    ? `Over (${currentNum}/${numericGoal})`
+                    : numericOperator === 'ANY_VALUE'
+                    ? `Logged (${currentNum})`
+                    : `Progress (${currentNum}/${numericGoal})`
                   : habit.type === 'TIMER' && currentTimerSecs > 0
                   ? `Progress (${formatTimerClock(currentTimerSecs)})`
                   : 'Ongoing'}
@@ -849,6 +861,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                         ? canModifyNumericAfterComplete && currentNum > numericGoal
                           ? `Done · ${currentNum}`
                           : 'Done'
+                        : numericOperator === 'LESS_THAN' && currentNum >= numericGoal
+                        ? `Over (${currentNum}/${numericGoal})`
+                        : numericOperator === 'EXACTLY' && currentNum > numericGoal
+                        ? `Over (${currentNum}/${numericGoal})`
                         : numericOperator === 'ANY_VALUE'
                         ? `${currentNum} ${numericUnit}`.trim()
                         : `${progressPercent}% (${currentNum}/${numericGoal})`}
@@ -867,7 +883,11 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   >
                     {isCompleted && <Check size={12} strokeWidth={3} />}
                     <span>
-                      {isCompleted ? 'Done' : `${progressPercent}%`}
+                      {isCompleted
+                        ? 'Done'
+                        : currentTimerSecs > 0
+                        ? `${progressPercent}% · ${formatTimerClock(currentTimerSecs)}`
+                        : `${progressPercent}%`}
                     </span>
                   </span>
                 ) : (
@@ -900,6 +920,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         isOpen={isOptionsMenuOpen}
         onClose={() => setIsOptionsMenuOpen(false)}
         onOpenDetails={onOpenDetails}
+        onEdit={onEdit}
         onMoveUp={onMoveUp}
         onMoveDown={onMoveDown}
         isFirst={isFirst}

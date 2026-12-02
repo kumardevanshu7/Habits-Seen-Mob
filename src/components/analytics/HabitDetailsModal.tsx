@@ -468,7 +468,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-charcoal mt-0.5 leading-relaxed">
-                Not mandatory daily. Log whenever you do it. Missed days do not break streaks or reduce hearts. Completed days lock permanently.
+                Flexible habit — log anytime and tap any date below to enter or edit its value. Skipped days never hurt streaks or hearts.
               </p>
             </div>
           </div>
