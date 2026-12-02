@@ -47,8 +47,8 @@ android {
         applicationId "com.arigatolabs.habitsseen"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10
-        versionName "1.0.10"
+        versionCode 11
+        versionName "1.0.11"
         buildConfigField "String", "GIT_COMMIT_SHA", "\"${readGitCommitSha()}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

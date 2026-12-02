@@ -108,64 +108,71 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
       <div className="space-y-5">
         {/* 1. HEADER SUMMARY CARD */}
         <div
-          className="p-4 rounded-2xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
+          className="p-3.5 sm:p-4 rounded-2xl border-2 space-y-3 shadow-xs"
           style={{
             borderColor: `${vibrantColor}60`,
             backgroundColor: `${vibrantColor}12`,
           }}
         >
-          <div className="flex items-center gap-3">
-            <span
-              className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"
-              style={{ backgroundColor: vibrantColor, color: iconColor }}
-            >
-              <IconComp size={24} strokeWidth={2.5} />
-            </span>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-ink text-white">
-                  {targetDays} Days Challenge
-                </span>
-                {challenge.status === 'COMPLETED' ? (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-badge-success text-white">
-                    🏆 Conquered
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"
+                style={{ backgroundColor: vibrantColor, color: iconColor }}
+              >
+                <IconComp size={22} strokeWidth={2.5} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-mono text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-ink text-white">
+                    {targetDays}-Day
                   </span>
-                ) : challenge.status === 'FAILED' ? (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-600 text-white">
-                    Failed
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">
-                    -90% Hearts Risk
-                  </span>
-                )}
+                  {challenge.status === 'COMPLETED' ? (
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-badge-success text-white">
+                      🏆 Completed
+                    </span>
+                  ) : challenge.status === 'FAILED' ? (
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-600 text-white">
+                      Failed
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">
+                      -90% Hearts Risk
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-display font-bold text-base sm:text-lg text-ink mt-1 truncate">
+                  {challenge.name}
+                </h3>
               </div>
-              <h3 className="font-display font-bold text-lg text-ink mt-1">
-                {challenge.name}
-              </h3>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <div className="text-right mr-2">
-              <span className="text-[10px] font-bold uppercase text-charcoal block">
-                Progress
-              </span>
-              <span className="font-mono text-2xl font-black text-ink">
-                {completionPct}%
-              </span>
-            </div>
             {onDelete && (
               <Button
                 type="button"
                 variant="danger"
                 size="sm"
                 onClick={() => onDelete(challenge)}
-                className="gap-1.5"
+                className="gap-1 shrink-0 h-8 px-2.5 text-xs"
               >
-                <Trash2 size={14} /> Delete
+                <Trash2 size={13} />
+                <span>Delete</span>
               </Button>
             )}
+          </div>
+
+          <div className="flex items-center justify-between pt-2.5 border-t border-black/10 text-xs">
+            <span className="font-semibold text-charcoal uppercase tracking-wider text-[11px]">
+              Overall Progress
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-charcoal font-mono">
+                {completedCount}/{targetDays} days
+              </span>
+              <span className="font-mono text-lg font-black text-ink">
+                {completionPct}%
+              </span>
+            </div>
           </div>
         </div>
 
@@ -323,7 +330,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-60 overflow-y-auto p-0.5">
+          <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2 max-h-64 overflow-y-auto p-1">
             {challengeDays.map((d) => {
               const isDone = d.log?.status === 'COMPLETED';
               const isFailed = d.log?.status === 'FAILED';
@@ -333,24 +340,30 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
                 <div
                   key={d.dateKey}
                   className={clsx(
-                    'p-2.5 rounded-xl border text-center flex flex-col items-center justify-center gap-0.5 transition-all',
+                    'p-2 rounded-xl text-center flex flex-col items-center justify-center gap-0.5 transition-all min-w-0',
                     isDone &&
-                      'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold shadow-2xs',
+                      'bg-emerald-50 text-emerald-900 font-bold shadow-2xs',
                     isFailed &&
-                      'bg-red-50 border-red-400 text-red-900 font-bold shadow-2xs',
+                      'bg-red-50 text-red-900 font-bold shadow-2xs',
                     !isDone &&
                       !isFailed &&
-                      'bg-surface-bone/70 border-hairline text-charcoal',
-                    isToday && 'ring-2 ring-primary ring-offset-1'
+                      'bg-surface-bone/70 text-charcoal',
+                    isToday
+                      ? 'border-2 border-primary'
+                      : isDone
+                      ? 'border border-emerald-400'
+                      : isFailed
+                      ? 'border border-red-400'
+                      : 'border border-hairline'
                   )}
                 >
-                  <span className="text-[10px] font-mono uppercase opacity-75">
+                  <span className="text-[10px] font-mono uppercase opacity-75 whitespace-nowrap">
                     Day {d.dayNumber}
                   </span>
-                  <span className="font-mono text-xs font-black">
+                  <span className="font-mono text-xs font-black whitespace-nowrap">
                     {format(d.dateObj, 'dd MMM')}
                   </span>
-                  <span className="text-[10px] mt-0.5">
+                  <span className="text-[10px] mt-0.5 whitespace-nowrap">
                     {isDone
                       ? `✓ +${GAME_RULES.CHALLENGE_DAILY_XP} XP`
                       : isFailed
