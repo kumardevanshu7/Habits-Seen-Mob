@@ -23,6 +23,7 @@ import {
   ChevronUp,
   ChevronLeft,
   ChevronRight,
+  Hash,
 } from 'lucide-react';
 import {
   format,
@@ -45,6 +46,11 @@ import { SecurityModal } from '../security/SecurityModal';
 import { PairSlotsGroup } from '../habits/PairSlotsGroup';
 import { ChecklistPartsGroup } from '../habits/ChecklistPartsGroup';
 import { formatTimerClock } from '../habits/TimerTrackerControl';
+import {
+  JustTrackingDateLogModal,
+  formatCompactTimerValue,
+  formatReadableTimerValue,
+} from '../habits/JustTrackingDateLogModal';
 
 interface HabitDetailsModalProps {
   habit: Habit | null;
@@ -73,6 +79,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
   const [backfillError, setBackfillError] = useState<string>('');
   const [backfillNotice, setBackfillNotice] = useState<string>('');
   const [isSavingBackfill, setIsSavingBackfill] = useState(false);
+  const [justTrackingEditDateKey, setJustTrackingEditDateKey] = useState<string | null>(null);
 
   const liveHabit = (habit && habits.find((h) => h.id === habit.id)) || habit;
 
@@ -82,6 +89,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
     setSelectedPastDates([]);
     setBackfillError('');
     setBackfillNotice('');
+    setJustTrackingEditDateKey(null);
   }, [habit?.id, isOpen]);
 
   if (!liveHabit) return null;
@@ -193,6 +201,36 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
   const timesCompletedThisWeek = habitLogs.filter((l) => l.status === 'COMPLETED' && l.date && isDateInThisWeek(l.date)).length;
   const timesCompletedThisMonth = habitLogs.filter((l) => l.status === 'COMPLETED' && l.date && isDateInThisMonth(l.date)).length;
   const timesCompletedAllTime = completedLogs.length || liveHabit.stats?.timesCompletedAllTime || 0;
+
+  const numericUnit = liveHabit.config?.numeric?.unit?.trim() || '';
+  const numericLogs = habitLogs.filter((l) => typeof l.valueNumeric === 'number');
+  const numericThisWeek = Number(
+    numericLogs
+      .filter((l) => l.date && isDateInThisWeek(l.date))
+      .reduce((sum, l) => sum + (l.valueNumeric || 0), 0)
+      .toFixed(2)
+  );
+  const numericThisMonth = Number(
+    numericLogs
+      .filter((l) => l.date && isDateInThisMonth(l.date))
+      .reduce((sum, l) => sum + (l.valueNumeric || 0), 0)
+      .toFixed(2)
+  );
+  const numericAllTime = Number(
+    numericLogs.reduce((sum, l) => sum + (l.valueNumeric || 0), 0).toFixed(2)
+  );
+  const numericAvgPerLog =
+    numericLogs.length > 0 ? Number((numericAllTime / numericLogs.length).toFixed(1)) : 0;
+
+  const timerLogs = habitLogs.filter((l) => typeof l.valueTimerSeconds === 'number');
+  const timerThisWeek = timerLogs
+    .filter((l) => l.date && isDateInThisWeek(l.date))
+    .reduce((sum, l) => sum + (l.valueTimerSeconds || 0), 0);
+  const timerThisMonth = timerLogs
+    .filter((l) => l.date && isDateInThisMonth(l.date))
+    .reduce((sum, l) => sum + (l.valueTimerSeconds || 0), 0);
+  const timerAllTime = timerLogs.reduce((sum, l) => sum + (l.valueTimerSeconds || 0), 0);
+  const timerAvgPerSession = timerLogs.length > 0 ? Math.round(timerAllTime / timerLogs.length) : 0;
 
   const successRate =
     totalTracked > 0 ? Math.round((completedLogs.length / totalTracked) * 100) : 0;
@@ -379,20 +417,22 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={hasUsedBackfill}
-              onClick={handleRequestBackfill}
-              className={clsx(
-                'gap-1 text-xs py-1.5 px-2.5 h-8',
-                hasUsedBackfill && 'opacity-60 cursor-not-allowed'
-              )}
-              title={hasUsedBackfill ? 'One-time past entry already used' : 'Log past entries (One-time only)'}
-            >
-              {hasUsedBackfill ? <Lock size={12} /> : <History size={13} />}
-              <span>{hasUsedBackfill ? 'Past Used' : 'Past (1×)'}</span>
-            </Button>
+            {!isJustTracking && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={hasUsedBackfill}
+                onClick={handleRequestBackfill}
+                className={clsx(
+                  'gap-1 text-xs py-1.5 px-2.5 h-8',
+                  hasUsedBackfill && 'opacity-60 cursor-not-allowed'
+                )}
+                title={hasUsedBackfill ? 'One-time past entry already used' : 'Log past entries (One-time only)'}
+              >
+                {hasUsedBackfill ? <Lock size={12} /> : <History size={13} />}
+                <span>{hasUsedBackfill ? 'Past Used' : 'Past (1×)'}</span>
+              </Button>
+            )}
             {onEdit && (
               <Button
                 variant="outline"
@@ -481,6 +521,90 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
             {isJustTracking ? 'Tracking Frequency Analytics' : 'Streaks & Performance'}
           </h4>
           {isJustTracking ? (
+            liveHabit.type === 'NUMERIC' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <CalendarIcon size={14} className="text-primary" /> This Week
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-primary mt-1">
+                    {numericThisWeek}{' '}
+                    {numericUnit && <span className="text-xs font-sans text-charcoal">{numericUnit}</span>}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <CalendarIcon size={14} className="text-primary" /> This Month
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-primary mt-1">
+                    {numericThisMonth}{' '}
+                    {numericUnit && <span className="text-xs font-sans text-charcoal">{numericUnit}</span>}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <Trophy size={14} className="text-amber-500" /> Total Value
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-badge-success mt-1">
+                    {numericAllTime}{' '}
+                    {numericUnit && <span className="text-xs font-sans text-charcoal">{numericUnit}</span>}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <Hash size={14} className="text-violet-500" /> Avg / Log
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-ink mt-1">
+                    {numericAvgPerLog}{' '}
+                    <span className="text-xs font-sans text-charcoal">
+                      ({completedLogs.length}d)
+                    </span>
+                  </p>
+                </div>
+              </div>
+            ) : liveHabit.type === 'TIMER' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <Clock size={14} className="text-primary" /> This Week
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-primary mt-1">
+                    {formatReadableTimerValue(timerThisWeek)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <CalendarIcon size={14} className="text-primary" /> This Month
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-primary mt-1">
+                    {formatReadableTimerValue(timerThisMonth)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <Trophy size={14} className="text-amber-500" /> Total Time
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-badge-success mt-1">
+                    {formatReadableTimerValue(timerAllTime)}
+                  </p>
+                </div>
+
+                <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
+                  <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
+                    <CheckCircle2 size={14} className="text-violet-500" /> Avg / Session
+                  </span>
+                  <p className="font-mono text-2xl font-bold text-ink mt-1">
+                    {formatReadableTimerValue(timerAvgPerSession)}{' '}
+                    <span className="text-xs font-sans text-charcoal">({completedLogs.length}d)</span>
+                  </p>
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
                 <span className="text-xs text-charcoal flex items-center justify-center gap-1 font-medium">
@@ -522,7 +646,9 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 </p>
               </div>
             </div>
+            )
           ) : (
+            <div className="space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl text-center">
                 <span className="text-xs text-charcoal flex items-center justify-center gap-1">
@@ -557,6 +683,53 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                   {timesCompletedAllTime}
                 </p>
               </div>
+            </div>
+
+            {liveHabit.type === 'NUMERIC' && (
+              <div className="grid grid-cols-3 gap-2 p-3 bg-surface-card border border-hairline rounded-2xl text-center">
+                <div>
+                  <span className="text-[11px] text-charcoal block">Week Total</span>
+                  <span className="font-mono text-sm font-bold text-ink">
+                    {numericThisWeek}{numericUnit ? ` ${numericUnit}` : ''}
+                  </span>
+                </div>
+                <div className="border-x border-hairline">
+                  <span className="text-[11px] text-charcoal block">Month Total</span>
+                  <span className="font-mono text-sm font-bold text-ink">
+                    {numericThisMonth}{numericUnit ? ` ${numericUnit}` : ''}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-charcoal block">All-Time Total</span>
+                  <span className="font-mono text-sm font-bold text-badge-success">
+                    {numericAllTime}{numericUnit ? ` ${numericUnit}` : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {liveHabit.type === 'TIMER' && (
+              <div className="grid grid-cols-3 gap-2 p-3 bg-surface-card border border-hairline rounded-2xl text-center">
+                <div>
+                  <span className="text-[11px] text-charcoal block">Week Time</span>
+                  <span className="font-mono text-sm font-bold text-ink">
+                    {formatReadableTimerValue(timerThisWeek)}
+                  </span>
+                </div>
+                <div className="border-x border-hairline">
+                  <span className="text-[11px] text-charcoal block">Month Time</span>
+                  <span className="font-mono text-sm font-bold text-ink">
+                    {formatReadableTimerValue(timerThisMonth)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] text-charcoal block">All-Time Total</span>
+                  <span className="font-mono text-sm font-bold text-badge-success">
+                    {formatReadableTimerValue(timerAllTime)}
+                  </span>
+                </div>
+              </div>
+            )}
             </div>
           )}
         </div>
@@ -670,7 +843,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               <CalendarIcon size={14} className="text-primary" /> Habit Activity Calendar
             </h4>
             <div className="flex items-center gap-1.5 flex-wrap ml-auto">
-              {!isBackfillMode && (
+              {!isBackfillMode && !isJustTracking && (
                 <button
                   type="button"
                   disabled={hasUsedBackfill}
@@ -831,6 +1004,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               const logKey = `${liveHabit.id}_${dateKey}`;
               const dayLog = logs?.[logKey];
               const isCompleted = dayLog?.status === 'COMPLETED';
+              const isPartial = dayLog?.status === 'PARTIAL';
               const isExcused = dayLog?.status === 'EXCUSED';
               const isMissed = dayLog?.status === 'MISSED' || dayLog?.status === 'FAILED';
               const isSkipped = dayLog?.status === 'SKIPPED';
@@ -844,34 +1018,48 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 !isCompleted &&
                 !isExcused &&
                 !isSkipped;
+              const isJustTrackingClickable = isJustTracking && !isFuture;
               const isSelectedForBackfill = selectedPastDates.includes(dateKey);
+              const calValBadge =
+                liveHabit.type === 'NUMERIC' && typeof dayLog?.valueNumeric === 'number'
+                  ? `${dayLog.valueNumeric}`
+                  : liveHabit.type === 'TIMER' && typeof dayLog?.valueTimerSeconds === 'number'
+                  ? formatCompactTimerValue(dayLog.valueTimerSeconds)
+                  : null;
 
               return (
                 <button
                   type="button"
                   key={dateKey}
-                  disabled={!isPastSelectable}
-                  onClick={() => isPastSelectable && togglePastDate(dateKey)}
+                  disabled={!isPastSelectable && !isJustTrackingClickable}
+                  onClick={() => {
+                    if (isPastSelectable) togglePastDate(dateKey);
+                    else if (isJustTrackingClickable) setJustTrackingEditDateKey(dateKey);
+                  }}
                   aria-label={`${dateKey} activity`}
                   className={clsx(
-                    'h-9 rounded-xl flex flex-col items-center justify-center text-xs font-mono transition-all border select-none',
+                    'h-10 rounded-xl flex flex-col items-center justify-center text-xs font-mono transition-all border select-none',
                     isSelectedForBackfill && 'bg-primary text-white border-primary ring-2 ring-primary/40 font-bold shadow-xs scale-[1.03] cursor-pointer',
                     !isSelectedForBackfill && isCompleted && 'bg-badge-success text-white border-badge-success font-bold shadow-2xs',
+                    !isSelectedForBackfill && isPartial && 'bg-amber-100 text-amber-900 border-amber-300 font-bold',
                     !isSelectedForBackfill && isExcused && 'bg-blue-100 text-blue-700 border-blue-300 font-bold',
                     !isSelectedForBackfill && isMissed && 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
                     !isSelectedForBackfill && isSkipped && 'bg-red-100 text-red-600 border-red-200',
                     !isSelectedForBackfill && !dayLog && !isFuture && 'bg-surface-bone text-charcoal border-hairline/60',
-                    isPastSelectable && !isSelectedForBackfill && 'hover:border-primary hover:bg-primary/10 cursor-pointer ring-1 ring-amber-400/50',
-                    !isPastSelectable && 'cursor-default',
+                    (isPastSelectable || isJustTrackingClickable) && !isSelectedForBackfill && 'hover:border-primary hover:bg-primary/10 cursor-pointer',
+                    isPastSelectable && !isSelectedForBackfill && 'ring-1 ring-amber-400/50',
+                    !isPastSelectable && !isJustTrackingClickable && 'cursor-default',
                     isFuture && 'opacity-35 bg-surface-bone/50 text-charcoal/50 border-hairline/30',
-                    isToday && !isSelectedForBackfill && !isCompleted && !isExcused && !isMissed && !isSkipped && 'border-primary ring-1 ring-primary/30 font-bold bg-primary/5 text-primary',
-                    isToday && (isCompleted || isExcused || isMissed || isSkipped) && 'ring-2 ring-primary/50 font-bold'
+                    isToday && !isSelectedForBackfill && !isCompleted && !isPartial && !isExcused && !isMissed && !isSkipped && 'border-primary ring-1 ring-primary/30 font-bold bg-primary/5 text-primary',
+                    isToday && (isCompleted || isPartial || isExcused || isMissed || isSkipped) && 'ring-2 ring-primary/50 font-bold'
                   )}
                   title={`${dateKey}: ${
                     isSelectedForBackfill
                       ? 'Selected for 1-time past entry'
                       : isCompleted
                       ? 'Completed'
+                      : isPartial
+                      ? 'Partial'
                       : isFuture
                       ? 'Upcoming'
                       : isExcused
@@ -880,6 +1068,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                       ? `Missed: ${dayLog?.missedReasonText || 'Incomplete'}`
                       : isSkipped
                       ? 'Skipped'
+                      : isJustTracking
+                      ? 'Tap to log or edit'
                       : 'Not Tracked'
                   }`}
                 >
@@ -887,12 +1077,18 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                   {isSelectedForBackfill && (
                     <span className="text-[8px] leading-none font-bold">+ADD</span>
                   )}
-                  {!isSelectedForBackfill && isCompleted && (
+                  {!isSelectedForBackfill && calValBadge && (
+                    <span className="text-[8px] leading-none font-bold truncate max-w-[34px]">
+                      {calValBadge}
+                    </span>
+                  )}
+                  {!isSelectedForBackfill && !calValBadge && isCompleted && (
                     <div className="flex items-center gap-0.5 text-[8px] leading-none">
                       <span>✓</span>
                       {(isJustTracking || dayLog?.isManualLocked || dayLog?.isRetroactiveBackfill) && <Lock size={7} />}
                     </div>
                   )}
+                  {!isSelectedForBackfill && !calValBadge && isPartial && <span className="text-[8px] leading-none">•</span>}
                   {!isSelectedForBackfill && isExcused && <span className="text-[8px] leading-none">🛡️</span>}
                   {!isSelectedForBackfill && isMissed && <span className="text-[8px] leading-none">!</span>}
                   {!isSelectedForBackfill && isSkipped && <span className="text-[8px] leading-none">⏭️</span>}
@@ -918,7 +1114,9 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               </span>
             </div>
             <span className="text-charcoal/75">
-              {hasUsedBackfill
+              {isJustTracking
+                ? '💡 Tap any date above to log or edit its value.'
+                : hasUsedBackfill
                 ? '🔒 1-time past backfill used.'
                 : '💡 Missed a day? Tap "Log Past (1×)" above (one-time).'}
             </span>
@@ -949,6 +1147,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
               <div className="space-y-2 sm:hidden">
                 {displayedLogs.map((log) => {
                   const isDone = log.status === 'COMPLETED';
+                  const isPart = log.status === 'PARTIAL';
                   const isExc = log.status === 'EXCUSED';
                   const isMis = log.status === 'MISSED' || log.status === 'FAILED';
                   const isSkip = log.status === 'SKIPPED';
@@ -961,9 +1160,15 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                         <span className="font-mono text-xs font-bold text-ink">
                           {formatLogDateLabel(log.date)}
                         </span>
+                        <div className="flex items-center gap-1.5">
                         {isDone && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                             ✓ Done
+                          </span>
+                        )}
+                        {isPart && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                            • Partial
                           </span>
                         )}
                         {isExc && (
@@ -981,6 +1186,17 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                             ⏭️ Skipped
                           </span>
                         )}
+                        {isJustTracking && (
+                          <button
+                            type="button"
+                            onClick={() => setJustTrackingEditDateKey(log.date)}
+                            className="p-1 rounded-lg bg-surface-bone hover:bg-primary/10 text-charcoal hover:text-primary border border-hairline cursor-pointer"
+                            title="Edit date entry"
+                          >
+                            <Edit2 size={11} />
+                          </button>
+                        )}
+                        </div>
                       </div>
 
                       <div className="flex items-center justify-between text-xs pt-1 border-t border-hairline/60">
@@ -1012,6 +1228,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                   <tbody className="divide-y divide-hairline/60">
                     {displayedLogs.map((log) => {
                       const isDone = log.status === 'COMPLETED';
+                      const isPart = log.status === 'PARTIAL';
                       const isExc = log.status === 'EXCUSED';
                       const isMis = log.status === 'MISSED' || log.status === 'FAILED';
                       const isSkip = log.status === 'SKIPPED';
@@ -1024,6 +1241,11 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                             {isDone && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
                                 ✓ Done
+                              </span>
+                            )}
+                            {isPart && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                • Partial
                               </span>
                             )}
                             {isExc && (
@@ -1046,7 +1268,19 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                             {renderLogWorkValue(log)}
                           </td>
                           <td className="py-2.5 px-3.5 text-right text-charcoal text-[11px] truncate max-w-[200px]">
-                            {log.missedReasonText ? `"${log.missedReasonText}"` : '—'}
+                            <div className="inline-flex items-center gap-2 justify-end">
+                              <span>{log.missedReasonText ? `"${log.missedReasonText}"` : '—'}</span>
+                              {isJustTracking && (
+                                <button
+                                  type="button"
+                                  onClick={() => setJustTrackingEditDateKey(log.date)}
+                                  className="p-1 rounded-lg bg-surface-bone hover:bg-primary/10 text-charcoal hover:text-primary border border-hairline cursor-pointer"
+                                  title="Edit date entry"
+                                >
+                                  <Edit2 size={11} />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1079,6 +1313,13 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         </div>
       </div>
     </Modal>
+
+    <JustTrackingDateLogModal
+      habit={liveHabit}
+      dateKey={justTrackingEditDateKey}
+      isOpen={Boolean(justTrackingEditDateKey)}
+      onClose={() => setJustTrackingEditDateKey(null)}
+    />
 
     {/* SECURITY VERIFICATION MODAL FOR EDIT / DELETE */}
     <SecurityModal

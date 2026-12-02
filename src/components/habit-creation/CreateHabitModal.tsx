@@ -42,8 +42,11 @@ import {
   Sparkles,
   Info,
   Link2,
+  Edit2,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { format, parseISO } from 'date-fns';
+import { JustTrackingDateLogModal, formatReadableTimerValue } from '../habits/JustTrackingDateLogModal';
 
 interface CreateHabitModalProps {
   isOpen: boolean;
@@ -66,6 +69,7 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
     updateHabit,
     logHabit,
     habits,
+    logs,
     challenges,
     selectedDate,
   } = useAppStore();
@@ -134,8 +138,18 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = React.useRef(false);
 
+  // Per-date editor state when editing a Just Tracking habit
+  const [showPerDateEditor, setShowPerDateEditor] = useState(false);
+  const [perDatePicker, setPerDatePicker] = useState<string>(() => getTodayKey());
+  const [editingDateModalKey, setEditingDateModalKey] = useState<string | null>(null);
+
   // Sync state whenever habitToEdit changes or modal is opened
   useEffect(() => {
+    if (isOpen) {
+      setShowPerDateEditor(false);
+      setEditingDateModalKey(null);
+      setPerDatePicker(getTodayKey());
+    }
     if (habitToEdit && isOpen) {
       setSelectedCategoryId(habitToEdit.categoryId || categories[0]?.id || 'cat-others');
       setName(habitToEdit.name || '');
@@ -543,6 +557,20 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
   );
   const formattedTimerPreview = formatSecondsToHMS(timerTotalSeconds).formatted;
 
+  const liveHabitToEdit = habitToEdit
+    ? habits.find((h) => h.id === habitToEdit.id) || habitToEdit
+    : null;
+  const isEditingJustTracking = Boolean(
+    liveHabitToEdit && (liveHabitToEdit.frequency?.type === 'JUST_TRACKING' || frequencyType === 'JUST_TRACKING')
+  );
+  const recentJustTrackingLogs = useMemo(() => {
+    if (!liveHabitToEdit) return [];
+    return Object.values(logs || {})
+      .filter((l) => l && l.habitId === liveHabitToEdit.id)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+      .slice(0, 10);
+  }, [liveHabitToEdit, logs]);
+
   return (
     <>
       <Modal
@@ -558,6 +586,97 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         isBusy={isSubmitting}
       >
         <form onSubmit={handleSubmit} className="space-y-5 w-full min-w-0">
+          {/* PER-DATE ENTRY EDITOR WHEN EDITING A JUST TRACKING HABIT */}
+          {isEditingJustTracking && liveHabitToEdit && (
+            <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-2xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                    <Calendar size={13} className="text-purple-700 shrink-0" />
+                    Per-Date Entries
+                  </span>
+                  <span className="text-[11px] text-purple-900/75 block">
+                    Pick any date or tap a record below to change its value.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPerDateEditor((prev) => !prev)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white hover:bg-purple-100 text-purple-800 border border-purple-200 transition-colors shrink-0 cursor-pointer"
+                >
+                  {showPerDateEditor ? 'Hide' : 'Edit Dates'}
+                </button>
+              </div>
+
+              {showPerDateEditor && (
+                <div className="space-y-2.5 pt-2 border-t border-purple-200/60">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      max={getTodayKey()}
+                      value={perDatePicker}
+                      onChange={(e) => setPerDatePicker(e.target.value)}
+                      className="flex-1 min-w-0 text-xs font-mono font-bold px-3 py-2 rounded-xl border border-purple-200 bg-white text-ink focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => perDatePicker && setEditingDateModalKey(perDatePicker)}
+                      className="gap-1 shrink-0"
+                    >
+                      <Edit2 size={12} />
+                      Edit Date
+                    </Button>
+                  </div>
+
+                  {recentJustTrackingLogs.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                      {recentJustTrackingLogs.map((l) => {
+                        const dateLabel = (() => {
+                          try {
+                            return format(parseISO(l.date), 'dd MMM');
+                          } catch {
+                            return l.date;
+                          }
+                        })();
+                        const valText =
+                          liveHabitToEdit.type === 'NUMERIC'
+                            ? `${l.valueNumeric ?? 0}${
+                                liveHabitToEdit.config?.numeric?.unit
+                                  ? ` ${liveHabitToEdit.config.numeric.unit}`
+                                  : ''
+                              }`
+                            : liveHabitToEdit.type === 'TIMER'
+                            ? formatReadableTimerValue(l.valueTimerSeconds ?? 0)
+                            : l.status === 'COMPLETED'
+                            ? 'Done'
+                            : 'Partial';
+                        return (
+                          <button
+                            key={l.date}
+                            type="button"
+                            onClick={() => setEditingDateModalKey(l.date)}
+                            className={clsx(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border transition-colors cursor-pointer',
+                              l.status === 'COMPLETED'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                            )}
+                          >
+                            <span>{dateLabel}:</span>
+                            <span>{valText}</span>
+                            <Edit2 size={10} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 3-STEP WIZARD PROGRESS BAR (CLEAN, NO DUPLICATE NUMBERS) */}
           <div className="flex items-center gap-2 p-1 bg-surface-bone rounded-2xl border border-hairline">
             <button
@@ -1754,6 +1873,15 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           setIsCategoryModalOpen(false);
         }}
       />
+
+      {liveHabitToEdit && (
+        <JustTrackingDateLogModal
+          habit={liveHabitToEdit}
+          dateKey={editingDateModalKey}
+          isOpen={Boolean(editingDateModalKey)}
+          onClose={() => setEditingDateModalKey(null)}
+        />
+      )}
     </>
   );
 };

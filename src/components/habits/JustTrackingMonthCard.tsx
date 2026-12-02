@@ -19,15 +19,21 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Edit2,
   Flag,
+  Hash,
   MoreVertical,
   Sparkles,
   ArrowRight,
 } from 'lucide-react';
 import clsx from 'clsx';
-import confetti from 'canvas-confetti';
-import { getPairSlotIds } from '../../utils/streakEngine';
 import { HabitActionsModal } from './HabitActionsModal';
+import {
+  JustTrackingDateLogModal,
+  formatCompactTimerValue,
+  formatReadableTimerValue,
+} from './JustTrackingDateLogModal';
 
 interface JustTrackingMonthCardProps {
   habit: Habit;
@@ -56,6 +62,8 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
   const [viewMonth, setViewMonth] = useState<Date>(() => parseISO(todayKey));
   const [notice, setNotice] = useState<string | null>(null);
   const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
+  const [editingDateKey, setEditingDateKey] = useState<string | null>(null);
+  const [isEditDatesMode, setIsEditDatesMode] = useState(false);
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,12 +88,36 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
   );
   const leadingEmptyCount = daysInMonth[0] ? getDay(daysInMonth[0]) : 0;
 
-  const totalCompletedAllTime = useMemo(
-    () =>
-      Object.values(logs || {}).filter(
-        (l) => l && l.habitId === habit.id && l.status === 'COMPLETED'
-      ).length,
+  const habitLogsList = useMemo(
+    () => Object.values(logs || {}).filter((l) => l && l.habitId === habit.id),
     [logs, habit.id]
+  );
+
+  const totalCompletedAllTime = useMemo(
+    () => habitLogsList.filter((l) => l.status === 'COMPLETED').length,
+    [habitLogsList]
+  );
+
+  const totalNumericAllTime = useMemo(
+    () =>
+      Number(
+        habitLogsList
+          .reduce(
+            (sum, l) => sum + (typeof l.valueNumeric === 'number' ? l.valueNumeric : 0),
+            0
+          )
+          .toFixed(2)
+      ),
+    [habitLogsList]
+  );
+
+  const totalTimerAllTime = useMemo(
+    () =>
+      habitLogsList.reduce(
+        (sum, l) => sum + (typeof l.valueTimerSeconds === 'number' ? l.valueTimerSeconds : 0),
+        0
+      ),
+    [habitLogsList]
   );
 
   const monthCompletedCount = useMemo(
@@ -97,8 +129,34 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
     [daysInMonth, logs, habit.id]
   );
 
+  const monthNumericTotal = useMemo(
+    () =>
+      Number(
+        daysInMonth
+          .reduce((sum, day) => {
+            const dKey = format(day, 'yyyy-MM-dd');
+            const v = logs?.[`${habit.id}_${dKey}`]?.valueNumeric;
+            return sum + (typeof v === 'number' ? v : 0);
+          }, 0)
+          .toFixed(2)
+      ),
+    [daysInMonth, logs, habit.id]
+  );
+
+  const monthTimerTotal = useMemo(
+    () =>
+      daysInMonth.reduce((sum, day) => {
+        const dKey = format(day, 'yyyy-MM-dd');
+        const s = logs?.[`${habit.id}_${dKey}`]?.valueTimerSeconds;
+        return sum + (typeof s === 'number' ? s : 0);
+      }, 0),
+    [daysInMonth, logs, habit.id]
+  );
+
   const isCurrentMonth = isSameMonth(viewMonth, todayDate);
-  const isTodayCompleted = logs?.[`${habit.id}_${todayKey}`]?.status === 'COMPLETED';
+  const todayLog = logs?.[`${habit.id}_${todayKey}`];
+  const isTodayCompleted = todayLog?.status === 'COMPLETED';
+  const numericUnit = habit.config?.numeric?.unit?.trim() || '';
 
   const handleLogDate = async (dateKey: string) => {
     if (dateKey > todayKey) {
@@ -107,36 +165,18 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
     }
 
     const existing = logs?.[`${habit.id}_${dateKey}`];
-    if (existing?.status === 'COMPLETED') {
-      showToastNotice('🔒 Completed day is locked — cannot be unchecked!');
+    if (isEditDatesMode || habit.type !== 'YES_NO') {
+      // Prompt user for Numeric / Timer / Checklist / Pair value before marking (or edit existing date)
+      setEditingDateKey(dateKey);
       return;
     }
 
-    confetti({ particleCount: 40, spread: 55, origin: { y: 0.7 } });
-
-    if (habit.type === 'NUMERIC') {
-      await logHabit(habit.id, dateKey, {
-        valueNumeric: habit.config.numeric?.goal ?? 1,
-        forceStatus: 'COMPLETED',
-      });
-    } else if (habit.type === 'TIMER') {
-      await logHabit(habit.id, dateKey, {
-        valueTimerSeconds: habit.config.timer?.targetSeconds ?? 60,
-        forceStatus: 'COMPLETED',
-      });
-    } else if (habit.type === 'CHECKLIST') {
-      await logHabit(habit.id, dateKey, {
-        valueChecklistCompletedItemIds: (habit.config.checklist?.items || []).map((i) => i.id),
-        forceStatus: 'COMPLETED',
-      });
-    } else if (habit.type === 'PAIR') {
-      await logHabit(habit.id, dateKey, {
-        valuePairCompletedSlotIds: getPairSlotIds(habit.config.pair?.pairs),
-        forceStatus: 'COMPLETED',
-      });
-    } else {
-      await logHabit(habit.id, dateKey, { valueYesNo: true });
+    if (existing?.status === 'COMPLETED') {
+      showToastNotice('Tap "Edit" below to modify or clear completed dates.');
+      return;
     }
+
+    await logHabit(habit.id, dateKey, { valueYesNo: true });
   };
 
   const handleHeaderPressStart = () => {
@@ -235,10 +275,22 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
                   {priorityLabel}
                 </span>
 
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
-                  <Sparkles size={9} />
-                  {totalCompletedAllTime} total
-                </span>
+                {habit.type === 'NUMERIC' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                    <Hash size={9} />
+                    {totalNumericAllTime}{numericUnit ? ` ${numericUnit}` : ''} · {totalCompletedAllTime}d
+                  </span>
+                ) : habit.type === 'TIMER' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                    <Clock size={9} />
+                    {formatReadableTimerValue(totalTimerAllTime)} · {totalCompletedAllTime}d
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
+                    <Sparkles size={9} />
+                    {totalCompletedAllTime} total
+                  </span>
+                )}
               </div>
             </div>
           </button>
@@ -307,54 +359,117 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
 
             {daysInMonth.map((day) => {
               const dKey = format(day, 'yyyy-MM-dd');
-              const isCompleted = logs?.[`${habit.id}_${dKey}`]?.status === 'COMPLETED';
+              const dayLog = logs?.[`${habit.id}_${dKey}`];
+              const isCompleted = dayLog?.status === 'COMPLETED';
+              const isPartial =
+                dayLog?.status === 'PARTIAL' &&
+                (typeof dayLog.valueNumeric === 'number' ||
+                  typeof dayLog.valueTimerSeconds === 'number' ||
+                  (dayLog.valueChecklistCompletedItemIds?.length || 0) > 0 ||
+                  (dayLog.valuePairCompletedSlotIds?.length || 0) > 0);
               const isToday = dKey === todayKey;
               const isFuture = dKey > todayKey;
+
+              const cellValueLabel =
+                habit.type === 'NUMERIC' && typeof dayLog?.valueNumeric === 'number'
+                  ? `${dayLog.valueNumeric}`
+                  : habit.type === 'TIMER' && typeof dayLog?.valueTimerSeconds === 'number'
+                  ? formatCompactTimerValue(dayLog.valueTimerSeconds)
+                  : null;
 
               return (
                 <button
                   key={dKey}
                   type="button"
                   onClick={() => handleLogDate(dKey)}
-                  aria-label={`${format(day, 'd MMMM yyyy')}${isCompleted ? ' completed' : ''}`}
+                  aria-label={`${format(day, 'd MMMM yyyy')}${
+                    cellValueLabel ? ` (${cellValueLabel})` : isCompleted ? ' completed' : ''
+                  }`}
                   title={`${format(day, 'EEE, dd MMM yyyy')}: ${
-                    isCompleted ? 'Completed ✓' : isFuture ? 'Future date' : 'Tap to mark done'
+                    cellValueLabel
+                      ? `${cellValueLabel}${numericUnit ? ` ${numericUnit}` : ''} · Tap to edit`
+                      : isCompleted
+                      ? 'Completed ✓'
+                      : isFuture
+                      ? 'Future date'
+                      : 'Tap to log'
                   }`}
                   className={clsx(
-                    'w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-full flex items-center justify-center text-sm transition-all select-none relative cursor-pointer',
+                    'w-10 mx-auto rounded-2xl flex flex-col items-center justify-center transition-all select-none relative cursor-pointer',
+                    cellValueLabel ? 'h-11 py-0.5' : 'h-9 sm:h-10',
                     isCompleted
                       ? clsx(
-                          'bg-emerald-500 text-white font-bold shadow-xs',
+                          'bg-emerald-500 text-white font-bold shadow-xs hover:bg-emerald-600',
                           isToday && 'ring-2 ring-zinc-900 ring-offset-2'
+                        )
+                      : isPartial
+                      ? clsx(
+                          'bg-amber-100 text-amber-900 border border-amber-300 font-bold hover:bg-amber-200',
+                          isToday && 'ring-2 ring-zinc-900 ring-offset-1'
                         )
                       : isFuture
                       ? 'text-zinc-300 font-medium'
                       : isToday
                       ? 'bg-zinc-950 text-white font-bold shadow-sm hover:bg-zinc-800 active:scale-95'
-                      : 'text-zinc-800 font-semibold hover:bg-rose-50 hover:text-rose-700 active:scale-95'
+                      : 'text-zinc-800 font-semibold hover:bg-rose-50 hover:text-rose-700 active:scale-95',
+                    isEditDatesMode && !isFuture && 'ring-1 ring-purple-400/70'
                   )}
                 >
-                  <span>{format(day, 'd')}</span>
+                  <span className={clsx('leading-none', cellValueLabel ? 'text-xs' : 'text-sm')}>
+                    {format(day, 'd')}
+                  </span>
+                  {cellValueLabel && (
+                    <span
+                      className={clsx(
+                        'text-[9px] font-mono font-extrabold leading-none mt-0.5 truncate max-w-[36px]',
+                        isCompleted ? 'text-white/95' : 'text-amber-900'
+                      )}
+                    >
+                      {cellValueLabel}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* BOTTOM FOOTER: LEGEND / MONTH COUNT / QUICK LOG TODAY / DETAILS */}
+        {/* BOTTOM FOOTER: LEGEND / MONTH COUNT / QUICK LOG TODAY / EDIT / DETAILS */}
         <div className="pt-2.5 border-t border-zinc-100 flex items-center justify-between gap-2 flex-wrap text-[11px] text-zinc-500">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-              Done ({monthCompletedCount}/{daysInMonth.length})
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-zinc-950 inline-block" />
-              Today
-            </span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {habit.type === 'NUMERIC' ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-700">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                Month: {monthNumericTotal}{numericUnit ? ` ${numericUnit}` : ''} ({monthCompletedCount}/{daysInMonth.length}d)
+              </span>
+            ) : habit.type === 'TIMER' ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-zinc-700">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                Month: {formatReadableTimerValue(monthTimerTotal)} ({monthCompletedCount}/{daysInMonth.length}d)
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                Done ({monthCompletedCount}/{daysInMonth.length})
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => setIsEditDatesMode((prev) => !prev)}
+              className={clsx(
+                'inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold text-[11px] border transition-all cursor-pointer',
+                isEditDatesMode
+                  ? 'bg-purple-600 text-white border-purple-600'
+                  : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border-zinc-200'
+              )}
+              title="Tap any date above to edit its entry"
+            >
+              <Edit2 size={10} />
+              {isEditDatesMode ? 'Editing Dates' : 'Edit'}
+            </button>
             {isCurrentMonth && !isTodayCompleted && (
               <button
                 type="button"
@@ -362,7 +477,7 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-zinc-700 text-white font-bold text-[11px] transition-all active:scale-95 cursor-pointer"
               >
                 <Check size={11} strokeWidth={2.8} />
-                Mark Today
+                {habit.type === 'YES_NO' ? 'Mark Today' : 'Log Today'}
               </button>
             )}
             <button
@@ -376,9 +491,22 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
         </div>
       </div>
 
+      <JustTrackingDateLogModal
+        habit={habit}
+        dateKey={editingDateKey}
+        isOpen={Boolean(editingDateKey)}
+        onClose={() => setEditingDateKey(null)}
+      />
+
       <HabitActionsModal
         habit={habit}
-        subtitle={`${totalCompletedAllTime} times tracked`}
+        subtitle={
+          habit.type === 'NUMERIC'
+            ? `${totalNumericAllTime}${numericUnit ? ` ${numericUnit}` : ''} total`
+            : habit.type === 'TIMER'
+            ? `${formatReadableTimerValue(totalTimerAllTime)} total`
+            : `${totalCompletedAllTime} times tracked`
+        }
         isOpen={isOptionsMenuOpen}
         onClose={() => setIsOptionsMenuOpen(false)}
         onOpenDetails={onOpenDetails}

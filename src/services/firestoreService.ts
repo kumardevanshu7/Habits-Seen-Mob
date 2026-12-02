@@ -289,6 +289,11 @@ export const saveLogToDb = async (
   await setDoc(ref, cleaned);
 };
 
+export const deleteLogFromDb = async (userId: string, logKey: string) => {
+  const ref = doc(db, 'users', userId, 'logs', logKey);
+  await deleteDoc(ref);
+};
+
 // 5. Timer Habit Break Sync (Sobriety Chronometers)
 export const subscribeHabitBreaks = (
   userId: string,

@@ -54,6 +54,7 @@ import {
   updateHabitInDb,
   deleteHabitFromDb,
   saveLogToDb,
+  deleteLogFromDb,
   addHabitBreakToDb,
   updateHabitBreakInDb,
   deleteHabitBreakFromDb,
@@ -147,6 +148,7 @@ interface AppState {
       valuePairCompletedSlotIds?: string[];
     }>
   ) => Promise<number>;
+  clearJustTrackingDateLog: (habitId: string, dateKey: string) => Promise<void>;
   skipHabit: (habitId: string, dateKey: string, notes?: string) => Promise<void>;
   logMissedHabit: (
     habitId: string,
@@ -853,10 +855,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return;
     }
 
-    // 3. Safeguard: Once a "Just Tracking" habit is completed for this day, it is locked permanently
+    // 3. Safeguard: Once a "Just Tracking" habit is completed for this day, keep locked unless explicit allowUnlock edit is requested
     if (
       existingLog.status === 'COMPLETED' &&
       habit.frequency?.type === 'JUST_TRACKING' &&
+      !data.allowUnlock &&
       (data.valueYesNo === false || (data.forceStatus && data.forceStatus !== 'COMPLETED'))
     ) {
       return;
@@ -1161,6 +1164,78 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
 
     return newlySaved.length;
+  },
+
+  clearJustTrackingDateLog: async (habitId, dateKey) => {
+    const state = get();
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!state.currentUser || !habit || habit.frequency?.type !== 'JUST_TRACKING') return;
+
+    const logKey = `${habitId}_${dateKey}`;
+    const existingLog = state.logs[logKey];
+    if (!existingLog) return;
+
+    const updatedLogs = { ...state.logs };
+    delete updatedLogs[logKey];
+
+    const updatedHabit = buildHabitWithRecomputedStats(habit, updatedLogs);
+
+    const oldXp = existingLog.xpEarned || 0;
+    const currentPerfectDays = state.user?.gamification?.perfectDaysCompleted || [];
+    const currentHearts = state.user?.gamification?.hearts ?? 5;
+    const maxHearts = state.user?.gamification?.maxHearts ?? 5;
+
+    const { extraBonusXp, updatedPerfectDays } = state.user
+      ? checkPerfectDayTransition(
+          state.habits,
+          updatedLogs,
+          dateKey,
+          currentPerfectDays,
+          currentHearts,
+          maxHearts
+        )
+      : { extraBonusXp: 0, updatedPerfectDays: currentPerfectDays };
+
+    const xpDelta = -oldXp + extraBonusXp;
+    let updatedUser: UserProfile | undefined;
+    if (state.user) {
+      const newTotalXp = Math.max(0, state.user.gamification.totalXp + xpDelta);
+      const lvlInfo = levelFromXp(newTotalXp);
+      const newMaxHearts = calculateMaxHearts(newTotalXp);
+      const newHearts = Math.min(newMaxHearts, state.user.gamification.hearts ?? 5);
+      const allUpdatedArr = Object.values(updatedLogs);
+      const validCount = allUpdatedArr.filter(
+        (l) => l.status === 'COMPLETED' || l.status === 'EXCUSED'
+      ).length;
+      const newConsistency =
+        allUpdatedArr.length > 0 ? Math.round((validCount / allUpdatedArr.length) * 100) : 100;
+
+      updatedUser = {
+        ...state.user,
+        gamification: {
+          ...state.user.gamification,
+          totalXp: newTotalXp,
+          level: lvlInfo.level,
+          levelTitle: lvlInfo.title,
+          hearts: newHearts,
+          maxHearts: newMaxHearts,
+          consistencyScore: newConsistency,
+          perfectDaysCompleted: updatedPerfectDays,
+        },
+      };
+    }
+
+    set((s) => ({
+      logs: updatedLogs,
+      habits: s.habits.map((h) => (h.id === habitId ? updatedHabit : h)),
+      ...(updatedUser ? { user: updatedUser } : {}),
+    }));
+
+    await deleteLogFromDb(state.currentUser.uid, logKey);
+    await updateHabitInDb(state.currentUser.uid, updatedHabit);
+    if (updatedUser) {
+      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    }
   },
 
   skipHabit: async (habitId, dateKey, notes) => {

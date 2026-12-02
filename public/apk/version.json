@@ -1,8 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.12",
+  "versionCode": 13,
+  "versionName": "1.0.13",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed past backfill visibility on DayStrip & Month Calendar, synced Perfect Day awards, live streaks, and Global Consistency Score in Analytics.",
+  "notes": "Just Tracking Numeric & Timer entry prompts, per-date editing across card/Edit/Details, and cumulative volume/duration analytics.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T09:30:00.000Z"
+  "updatedAt": "2026-12-02T11:15:00.000Z"
 }

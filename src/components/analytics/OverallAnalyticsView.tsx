@@ -5,6 +5,7 @@ import { levelFromXp, GAME_RULES } from '../../constants/gamification';
 import { boostVibrancy, getContrastIconColor } from '../../utils/colorUtils';
 import { isChallengeActive } from '../../utils/challengeState';
 import { computeHabitStreaks } from '../../utils/streakEngine';
+import { formatReadableTimerValue } from '../habits/JustTrackingDateLogModal';
 import {
   Award,
   Flame,
@@ -654,6 +655,22 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
               const hSuccessRate =
                 hLogs.length > 0 ? Math.round((hCompleted / hLogs.length) * 100) : 0;
               const streak = liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0;
+              const hNumericTotal =
+                h.type === 'NUMERIC'
+                  ? Number(
+                      hLogs
+                        .reduce((s, l) => s + (typeof l.valueNumeric === 'number' ? l.valueNumeric : 0), 0)
+                        .toFixed(2)
+                    )
+                  : null;
+              const hNumericUnit = h.config?.numeric?.unit?.trim() || '';
+              const hTimerTotal =
+                h.type === 'TIMER'
+                  ? hLogs.reduce(
+                      (s, l) => s + (typeof l.valueTimerSeconds === 'number' ? l.valueTimerSeconds : 0),
+                      0
+                    )
+                  : null;
 
               return (
                 <div
@@ -680,6 +697,22 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
                         <span className="font-mono">
                           {hCompleted} completed
                         </span>
+                        {hNumericTotal !== null && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono font-bold text-emerald-700">
+                              {hNumericTotal}{hNumericUnit ? ` ${hNumericUnit}` : ''} total
+                            </span>
+                          </>
+                        )}
+                        {hTimerTotal !== null && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono font-bold text-amber-700">
+                              {formatReadableTimerValue(hTimerTotal)} total
+                            </span>
+                          </>
+                        )}
                         {streak > 0 && (
                           <>
                             <span>•</span>
@@ -1082,6 +1115,40 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Numeric Habit Cumulative Totals */}
+            {habits.some((h) => h.type === 'NUMERIC') && (
+              <div className="p-3 bg-canvas rounded-2xl border border-hairline space-y-2">
+                <div className="flex items-center gap-2">
+                  <Hash size={15} className="text-blue-600" />
+                  <span className="text-xs font-bold text-ink">Numeric Totals</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {habits
+                    .filter((h) => h.type === 'NUMERIC')
+                    .map((h) => {
+                      const totalVal = Number(
+                        allLogsArray
+                          .filter((l) => l.habitId === h.id && typeof l.valueNumeric === 'number')
+                          .reduce((s, l) => s + (l.valueNumeric || 0), 0)
+                          .toFixed(2)
+                      );
+                      const unit = h.config?.numeric?.unit?.trim() || '';
+                      return (
+                        <span
+                          key={h.id}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-surface-bone text-ink border border-hairline"
+                        >
+                          <span className="font-sans text-charcoal">{h.name}:</span>
+                          <span className="text-blue-700">
+                            {totalVal}{unit ? ` ${unit}` : ''}
+                          </span>
+                        </span>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
