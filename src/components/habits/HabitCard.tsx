@@ -17,6 +17,8 @@ import {
 import clsx from 'clsx';
 import confetti from 'canvas-confetti';
 import { computeHabitStreaks, evaluateHabitSuccess, getPairSlotIds } from '../../utils/streakEngine';
+import { hasSecurityGuard } from '../../utils/cryptoUtils';
+import { SecurityModal } from '../security/SecurityModal';
 import { HabitActionsModal } from './HabitActionsModal';
 import { PairSlotsGroup } from './PairSlotsGroup';
 import { ChecklistPartsGroup } from './ChecklistPartsGroup';
@@ -46,7 +48,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   isFirst,
   isLast,
 }) => {
-  const { categories, logs, logHabit } = useAppStore();
+  const { categories, logs, logHabit, user } = useAppStore();
+  const [isEditSecurityOpen, setIsEditSecurityOpen] = useState(false);
 
   const category = categories.find((c) => c.id === habit.categoryId);
   const CategoryIcon =
@@ -651,7 +654,15 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onOpenDetails(habit);
+                    if (onEdit) {
+                      if (hasSecurityGuard(user)) {
+                        setIsEditSecurityOpen(true);
+                      } else {
+                        onEdit(habit);
+                      }
+                    } else {
+                      onOpenDetails(habit);
+                    }
                   }}
                   className="w-8 h-8 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-800 flex items-center justify-center transition-colors shrink-0"
                   title="Edit Habit"
@@ -926,6 +937,19 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         isFirst={isFirst}
         isLast={isLast}
       />
+
+      {isEditSecurityOpen && onEdit && (
+        <SecurityModal
+          isOpen={isEditSecurityOpen}
+          onClose={() => setIsEditSecurityOpen(false)}
+          onSuccess={() => {
+            setIsEditSecurityOpen(false);
+            onEdit(habit);
+          }}
+          title="Authorize Habit Editing"
+          actionTitle={`Edit Habit: "${habit.name}"`}
+        />
+      )}
     </>
   );
 };

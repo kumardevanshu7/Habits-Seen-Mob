@@ -1,8 +1,8 @@
 {
-  "versionCode": 14,
-  "versionName": "1.0.14",
+  "versionCode": 15,
+  "versionName": "1.0.15",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed Pair optional title Next-button block, Step 3 schedule validation & error display, Any-Value goal rules, and direct Edit shortcut from Habit menu.",
+  "notes": "Mobile Navbar truncation & responsiveness polish, spacious multi-part mobile grids, inline Sign Out confirmation, accurate Active Habits counts, and direct pencil Edit.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T11:30:00.000Z"
+  "updatedAt": "2026-12-02T11:45:00.000Z"
 }

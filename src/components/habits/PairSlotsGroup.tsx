@@ -95,7 +95,7 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
     <div
       className={clsx(
         'grid gap-2',
-        flatChunks.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+        flatChunks.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
       )}
     >
       {flatChunks.map((chunk, idx) => {

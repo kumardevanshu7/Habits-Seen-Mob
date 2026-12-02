@@ -85,8 +85,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [securityError, setSecurityError] = useState('');
   const [isSavingSecurity, setIsSavingSecurity] = useState(false);
 
-  // Danger Zone Reset State
+  // Danger Zone Reset & Logout Confirmation State
   const [isConfirmResetOpen, setIsConfirmResetOpen] = useState(false);
+  const [isConfirmLogoutOpen, setIsConfirmLogoutOpen] = useState(false);
 
   // In-App Updates from GitHub Releases & Live OTA (persisted across modal close/open)
   const {
@@ -127,11 +128,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   if (!user || !currentUser) return null;
 
-  const handleLogout = async () => {
-    if (window.confirm('Are you sure you want to sign out?')) {
-      onClose();
-      await logOut();
-    }
+  const handleConfirmLogout = async () => {
+    setIsConfirmLogoutOpen(false);
+    onClose();
+    await logOut();
   };
 
   const handleSaveSecurity = async (e: React.FormEvent) => {
@@ -983,19 +983,41 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
 
           {/* FOOTER ACTIONS */}
-          <div className="pt-2 border-t border-hairline flex items-center justify-between gap-3">
+          <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2.5">
             <span className="text-xs text-charcoal font-medium flex items-center gap-1.5">
-              <Shield size={14} className="text-primary" /> {habits.length} Active Habits
+              <Shield size={14} className="text-primary" /> {habits.filter((h) => !h.isArchived).length} Active Habits
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 gap-1.5"
-            >
-              <LogOut size={14} /> Sign Out
-            </Button>
+            {isConfirmLogoutOpen ? (
+              <div className="flex items-center gap-1.5 ml-auto">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsConfirmLogoutOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmLogout}
+                  className="gap-1.5"
+                >
+                  <LogOut size={13} /> Confirm Sign Out
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsConfirmLogoutOpen(true)}
+                className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 gap-1.5"
+              >
+                <LogOut size={14} /> Sign Out
+              </Button>
+            )}
           </div>
         </div>
       </Modal>

@@ -337,7 +337,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
             <Layers size={14} className="text-primary" /> Active Habits
           </span>
           <p className="font-mono text-2xl sm:text-3xl font-bold text-ink mt-1">
-            {habits.length}
+            {habits.filter((h) => !h.isArchived).length}
           </p>
         </div>
 
@@ -686,8 +686,13 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
                       <CatIcon size={18} strokeWidth={2.5} />
                     </span>
                     <div className="min-w-0">
-                      <h5 className="font-bold text-sm text-ink group-hover:text-primary transition-colors truncate">
-                        {h.name}
+                      <h5 className="font-bold text-sm text-ink group-hover:text-primary transition-colors truncate flex items-center gap-1.5">
+                        <span className="truncate">{h.name}</span>
+                        {h.isArchived && (
+                          <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-surface-bone text-charcoal border border-hairline shrink-0">
+                            Archived
+                          </span>
+                        )}
                       </h5>
                       <div className="flex items-center gap-2 text-[10px] text-charcoal mt-0.5 flex-wrap">
                         <span className="font-semibold uppercase tracking-wider">

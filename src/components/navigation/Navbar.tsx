@@ -41,7 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const hearts = user?.gamification?.hearts ?? 5;
   const maxHearts = user?.gamification?.maxHearts ?? 5;
   const totalXp = user?.gamification?.totalXp ?? 0;
-  const userName = user?.onboarding?.name || currentUser?.displayName || 'Esther Howard';
+  const userName = user?.onboarding?.name || currentUser?.displayName || 'User';
   const avatarUrl = user?.avatarUrl || currentUser?.photoURL;
   const [avatarLoadError, setAvatarLoadError] = useState(false);
 
@@ -59,12 +59,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md safe-top pt-3 sm:pt-1">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-          {/* LEFT: USER PROFILE AVATAR + NAME (MATCHING FIGMA TOP LEFT) */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-2.5 sm:gap-4">
+          {/* LEFT: USER PROFILE AVATAR + NAME */}
           <button
             type="button"
             onClick={handleOpenProfile}
-            className="flex items-center gap-3 hover:opacity-90 transition-opacity cursor-pointer text-left"
+            className="flex items-center gap-2.5 sm:gap-3 hover:opacity-90 transition-opacity cursor-pointer text-left min-w-0 flex-1"
           >
             {avatarUrl && !avatarLoadError ? (
               <img
@@ -72,18 +72,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 alt={userName}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarLoadError(true)}
-                className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
               />
             ) : (
-              <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-amber-200 to-rose-200 text-ink flex items-center justify-center font-display font-bold text-sm border-2 border-white shadow-sm shrink-0">
-                {userInitials || <UserIcon size={20} className="text-zinc-700" />}
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-tr from-amber-200 to-rose-200 text-ink flex items-center justify-center font-display font-bold text-sm border-2 border-white shadow-sm shrink-0">
+                {userInitials || <UserIcon size={19} className="text-zinc-700" />}
               </div>
             )}
-            <div>
-              <h2 className="font-display font-bold text-base sm:text-lg text-ink tracking-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display font-bold text-sm sm:text-lg text-ink tracking-tight truncate">
                 {userName}
               </h2>
-              <div className="flex items-center gap-2 text-xs text-charcoal">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-charcoal whitespace-nowrap">
                 <span className="flex items-center gap-1 font-semibold text-rose-500">
                   <Heart size={12} className="fill-rose-500" /> {hearts}/{maxHearts}
                 </span>
@@ -95,14 +95,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </button>
 
-          {/* RIGHT: NOTIFICATION BELL + SEARCH BUTTON + ADD HABIT CTA */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* RIGHT: ACTION BUTTONS */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* Motivational Reels (47 Videos) Button */}
             {onOpenReels && (
               <button
                 type="button"
                 onClick={onOpenReels}
-                className="relative w-10 h-10 rounded-full bg-gradient-to-tr from-rose-500 via-primary to-amber-500 p-[1.5px] shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group"
+                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-rose-500 via-primary to-amber-500 p-[1.5px] shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group"
                 title="Watch Motivational Reels (47 Videos)"
               >
                 <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-primary group-hover:bg-rose-50 transition-colors">
@@ -124,7 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   void checkUpdates(true);
                 }
               }}
-              className="relative w-10 h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
               title="Check App Updates (Live)"
             >
               <ArrowDownCircle
@@ -132,29 +132,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={updateInfo?.hasUpdate || verifiedApkInfo ? 'text-emerald-600' : undefined}
               />
               {(updateInfo?.hasUpdate || verifiedApkInfo) && (
-                <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
               )}
             </button>
 
-            {/* Notification Bell */}
+            {/* Points & Rules Guide */}
             <button
               type="button"
               onClick={() => setIsPointsInfoOpen(true)}
-              className="relative w-10 h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
-              title="Notifications & Game Guide"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
+              title="Points & Rules Guide"
             >
-              <Bell size={18} />
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+              <Bell size={17} />
             </button>
 
-            {/* Search Icon */}
+            {/* Search / Analytics */}
             <button
               type="button"
               onClick={() => onSelectTab('analytics')}
-              className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
-              title="Search & Analytics"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
+              title="Analytics"
             >
-              <Search size={18} />
+              <Search size={17} />
             </button>
 
             {/* Desktop Add Button */}
