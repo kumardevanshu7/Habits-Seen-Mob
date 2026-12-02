@@ -1,91 +1,243 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppStore } from '../../stores/useAppStore';
-import { HeartPulse, AlertTriangle, ShieldAlert, RefreshCw, Trash2, Sparkles } from 'lucide-react';
+import { GAME_RULES } from '../../constants/gamification';
+import { HeartPulse, AlertTriangle, ShieldAlert, RefreshCw, Trash2 } from 'lucide-react';
 import { SecurityModal } from '../security/SecurityModal';
 
-export const ZeroVitalityPurgeModal: React.FC = () => {
-  const { user, currentUser, habits, challenges, habitBreaks, softResetAccount, resetEntireAccount } = useAppStore();
+const REVIVAL_COUNTDOWN_SECONDS = 10;
 
+export const ZeroVitalityPurgeModal: React.FC = () => {
+  const {
+    user,
+    currentUser,
+    habits,
+    challenges,
+    habitBreaks,
+    habitsLoaded,
+    logsLoaded,
+    challengesLoaded,
+    habitBreaksLoaded,
+    softResetAccount,
+    resetEntireAccount,
+  } = useAppStore();
+
+  const titleId = useId();
+  const descId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const maxHearts = user?.gamification?.maxHearts || GAME_RULES.STARTING_HEARTS;
   const suddenDeathReason =
     user?.gamification?.lastHeartLossReason ||
     'Vitality (Hearts) dropped to 0 due to missed habits or failed challenges.';
 
   const hearts = user?.gamification?.hearts;
+  const isDataHydrated =
+    habitsLoaded && logsLoaded && challengesLoaded && habitBreaksLoaded;
   const isZeroLives =
     Boolean(currentUser) &&
     Boolean(user?.isOnboarded) &&
     typeof hearts === 'number' &&
     hearts <= 0;
 
-  const [secondsLeft, setSecondsLeft] = useState(10);
+  const [secondsLeft, setSecondsLeft] = useState(REVIVAL_COUNTDOWN_SECONDS);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isCompletedPendingSync, setIsCompletedPendingSync] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isFullWipeSecurityOpen, setIsFullWipeSecurityOpen] = useState(false);
-  const hasTriggeredRef = useRef(false);
+  const [isForegroundVisible, setIsForegroundVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  );
 
+  const hasTriggeredRef = useRef(false);
+  const deadlineRef = useRef<number | null>(null);
+  const remainingMsRef = useRef<number>(REVIVAL_COUNTDOWN_SECONDS * 1000);
+
+  // Track foreground tab / app visibility so backgrounded sessions never auto-wipe unnoticed
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      const visible = document.visibilityState === 'visible';
+      setIsForegroundVisible(visible);
+      if (!visible && deadlineRef.current !== null) {
+        remainingMsRef.current = Math.max(0, deadlineRef.current - Date.now());
+        deadlineRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  // Reset all local countdown/action state when hearts recover or modal is dismissed
   useEffect(() => {
     if (!isZeroLives) {
-      setSecondsLeft(10);
+      remainingMsRef.current = REVIVAL_COUNTDOWN_SECONDS * 1000;
+      deadlineRef.current = null;
+      setSecondsLeft(REVIVAL_COUNTDOWN_SECONDS);
       setIsProcessing(false);
+      setIsCompletedPendingSync(false);
       setError(null);
       hasTriggeredRef.current = false;
-      return;
     }
+  }, [isZeroLives]);
 
-    // Pause countdown if user is inside the security wipe prompt
-    if (isFullWipeSecurityOpen) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isZeroLives, isFullWipeSecurityOpen]);
-
-  // Separate effect for triggering when countdown hits 0 (avoids stale closures and updater side effects)
+  // Drift-free deadline countdown; pauses automatically while unhydrated, hidden in background, busy, or authorizing full wipe
   useEffect(() => {
-    if (isZeroLives && secondsLeft === 0 && !hasTriggeredRef.current && !error && !isFullWipeSecurityOpen) {
-      handleSoftReset();
+    if (
+      !isZeroLives ||
+      !isDataHydrated ||
+      !isForegroundVisible ||
+      isFullWipeSecurityOpen ||
+      isProcessing ||
+      isCompletedPendingSync ||
+      Boolean(error)
+    ) {
+      if (deadlineRef.current !== null) {
+        remainingMsRef.current = Math.max(0, deadlineRef.current - Date.now());
+        deadlineRef.current = null;
+      }
+      return;
     }
-  }, [secondsLeft, isZeroLives, error, isFullWipeSecurityOpen]);
 
-  const handleSoftReset = async () => {
-    if (hasTriggeredRef.current) return;
+    if (remainingMsRef.current <= 0) {
+      setSecondsLeft(0);
+      return;
+    }
+
+    deadlineRef.current = Date.now() + remainingMsRef.current;
+
+    const tick = () => {
+      if (deadlineRef.current === null) return;
+      const msLeft = Math.max(0, deadlineRef.current - Date.now());
+      remainingMsRef.current = msLeft;
+      setSecondsLeft(Math.ceil(msLeft / 1000));
+      if (msLeft <= 0) {
+        deadlineRef.current = null;
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 200);
+    return () => {
+      clearInterval(interval);
+      if (deadlineRef.current !== null) {
+        remainingMsRef.current = Math.max(0, deadlineRef.current - Date.now());
+        deadlineRef.current = null;
+      }
+    };
+  }, [
+    isZeroLives,
+    isDataHydrated,
+    isForegroundVisible,
+    isFullWipeSecurityOpen,
+    isProcessing,
+    isCompletedPendingSync,
+    error,
+  ]);
+
+  const handleSoftReset = useCallback(async () => {
+    if (hasTriggeredRef.current || !isDataHydrated) return;
     hasTriggeredRef.current = true;
+    deadlineRef.current = null;
+    remainingMsRef.current = 0;
     setIsProcessing(true);
     setError(null);
 
     try {
       await softResetAccount();
+      // Keep button locked in restoring state until Firestore listener closes modal via hearts > 0
+      setIsCompletedPendingSync(true);
     } catch (err: any) {
       console.error('Failed to revive account vitality:', err);
+      hasTriggeredRef.current = false;
+      setIsCompletedPendingSync(false);
       setError(err?.message || 'Failed to revive vitality. Please check your connection and retry.');
     } finally {
       setIsProcessing(false);
     }
-  };
+  }, [isDataHydrated, softResetAccount]);
+
+  // Separate effect for triggering when foreground countdown reaches 0
+  useEffect(() => {
+    if (
+      isZeroLives &&
+      isDataHydrated &&
+      isForegroundVisible &&
+      secondsLeft === 0 &&
+      !hasTriggeredRef.current &&
+      !isProcessing &&
+      !isCompletedPendingSync &&
+      !error &&
+      !isFullWipeSecurityOpen
+    ) {
+      void handleSoftReset();
+    }
+  }, [
+    secondsLeft,
+    isZeroLives,
+    isDataHydrated,
+    isForegroundVisible,
+    isProcessing,
+    isCompletedPendingSync,
+    error,
+    isFullWipeSecurityOpen,
+    handleSoftReset,
+  ]);
 
   const handleRetry = () => {
     hasTriggeredRef.current = false;
-    handleSoftReset();
+    void handleSoftReset();
   };
+
+  // Focus trap inside alertdialog when open and SecurityModal is not overlaid
+  useEffect(() => {
+    if (!isZeroLives || isFullWipeSecurityOpen) return;
+    const container = dialogRef.current;
+    if (!container) return;
+
+    const getFocusable = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+
+    const firstFocusable = getFocusable()[0];
+    if (firstFocusable && !container.contains(document.activeElement)) {
+      firstFocusable.focus();
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const focusables = getFocusable();
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isZeroLives, isFullWipeSecurityOpen, isProcessing, isCompletedPendingSync, error]);
 
   if (!isZeroLives) return null;
 
+  const isBusy = isProcessing || isCompletedPendingSync;
+
   const modalContent = (
     <div
+      ref={dialogRef}
       role="alertdialog"
       aria-modal="true"
-      className="fixed inset-0 z-[9999] bg-[#0c0505] text-white flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden select-none animate-in fade-in duration-300"
+      aria-labelledby={titleId}
+      aria-describedby={descId}
+      className="fixed inset-0 z-[9999] bg-[#0c0505] text-white flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto select-none animate-in fade-in duration-300"
     >
       {/* Background Warning Ambient Glow */}
       <div className="absolute inset-0 bg-radial from-red-600/20 via-transparent to-black pointer-events-none" />
@@ -112,11 +264,17 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
             <span>Vitality Depleted &bull; Recovery Protocol</span>
           </div>
 
-          <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase">
+          <h2
+            id={titleId}
+            className="font-display font-extrabold text-2xl sm:text-3xl text-white tracking-tight uppercase"
+          >
             Sudden Death Reset
           </h2>
-          <p className="text-stone text-xs sm:text-sm max-w-sm mx-auto leading-relaxed">
-            Your hearts hit <strong className="text-red-400">0</strong>. Active habits, challenges &amp; streaks will be cleared and logged to your Sudden Death History before reviving with fresh 5/5 hearts.
+          <p
+            id={descId}
+            className="text-stone text-xs sm:text-sm max-w-sm mx-auto leading-relaxed"
+          >
+            Your hearts hit <strong className="text-red-400">0</strong>. Active habits, challenges &amp; streaks will be cleared and logged to your Sudden Death History before reviving with fresh {maxHearts}/{maxHearts} hearts.
           </p>
         </div>
 
@@ -133,7 +291,11 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
         {/* 10-Second Digital Countdown Display */}
         <div className="p-5 bg-black/60 border border-red-900/60 rounded-2xl space-y-3">
           <span className="text-[11px] font-bold uppercase tracking-widest text-red-400 block">
-            Automatic Revival In
+            {!isDataHydrated
+              ? 'Syncing Active Data Before Revival...'
+              : isFullWipeSecurityOpen
+              ? 'Countdown Paused (Verification Open)'
+              : 'Automatic Revival In'}
           </span>
 
           <div className="font-mono font-black text-6xl sm:text-7xl text-red-500 tracking-tight flex items-center justify-center gap-1 drop-shadow-[0_0_20px_rgba(234,40,4,0.6)]">
@@ -144,8 +306,8 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
           {/* Smooth Depleting Progress Bar */}
           <div className="w-full bg-red-950/80 rounded-full h-2.5 overflow-hidden border border-red-900/50">
             <div
-              className="bg-gradient-to-r from-red-600 to-amber-500 h-full rounded-full transition-all duration-1000 ease-linear"
-              style={{ width: `${(secondsLeft / 10) * 100}%` }}
+              className="bg-gradient-to-r from-red-600 to-amber-500 h-full rounded-full transition-all duration-200 ease-linear"
+              style={{ width: `${(secondsLeft / REVIVAL_COUNTDOWN_SECONDS) * 100}%` }}
             />
           </div>
         </div>
@@ -158,10 +320,12 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
           </p>
           <ul className="list-disc list-inside space-y-0.5 text-stone/90 pl-1">
             <li>
-              All active data wiped ({habits.length} habits, {challenges.length} challenges, {habitBreaks.length} timers) and XP reset to 0.
+              {isDataHydrated
+                ? `All active data wiped (${habits.length} habits, ${challenges.length} challenges, ${habitBreaks.length} timers) and XP reset to 0.`
+                : 'Loading active habits, challenges, and timers before wipe...'}
             </li>
             <li>Reason &amp; deleted habits are permanently saved in your Sudden Death History log.</li>
-            <li>Hearts restore to fresh 5/5 vitality so you can rebuild from Zero.</li>
+            <li>Hearts restore to fresh {maxHearts}/{maxHearts} vitality so you can rebuild from Zero.</li>
           </ul>
         </div>
 
@@ -175,7 +339,8 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
             <button
               type="button"
               onClick={handleRetry}
-              className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+              disabled={isBusy || !isDataHydrated}
+              className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
               Retry Revival
             </button>
@@ -186,14 +351,19 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
         <div className="space-y-3">
           <button
             type="button"
-            onClick={handleSoftReset}
-            disabled={isProcessing}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-bold text-sm h-12 px-6 rounded-full shadow-lg transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            onClick={() => void handleSoftReset()}
+            disabled={isBusy || !isDataHydrated}
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-bold text-sm h-12 px-6 rounded-full shadow-lg transition-all active:scale-95 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
-            {isProcessing ? (
+            {isBusy ? (
               <>
                 <RefreshCw size={16} className="animate-spin" />
                 <span>Restoring Vitality...</span>
+              </>
+            ) : !isDataHydrated ? (
+              <>
+                <RefreshCw size={16} className="animate-spin" />
+                <span>Syncing Data...</span>
               </>
             ) : (
               <>
@@ -207,8 +377,9 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
           <div>
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => setIsFullWipeSecurityOpen(true)}
-              className="text-stone/60 hover:text-red-400 text-xs font-medium underline-offset-2 hover:underline transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              className="text-stone/60 hover:text-red-400 text-xs font-medium underline-offset-2 hover:underline transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none"
             >
               <Trash2 size={12} />
               <span>Want a fresh start? Perform full account wipe</span>
@@ -226,11 +397,17 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
         isDanger
         zIndex="z-[10001]"
         onSuccess={async () => {
+          if (hasTriggeredRef.current || isBusy) return;
+          hasTriggeredRef.current = true;
+          deadlineRef.current = null;
           setIsProcessing(true);
           try {
             await resetEntireAccount();
+            setIsCompletedPendingSync(true);
           } catch (err: any) {
             console.error('Failed to wipe account:', err);
+            hasTriggeredRef.current = false;
+            setIsCompletedPendingSync(false);
             setError(err?.message || 'Failed to execute account wipe.');
           } finally {
             setIsProcessing(false);

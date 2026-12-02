@@ -3,7 +3,7 @@ import { Button } from '../ui/Button';
 import { AuthModal } from './AuthModal';
 import { InstallPromptBanner } from '../pwa/InstallPromptBanner';
 import { BrandLegalModal, BrandLegalTab } from '../brand/BrandLegalModal';
-import { GAME_RULES } from '../../constants/gamification';
+import { GAME_RULES, STREAK_CHALLENGES } from '../../constants/gamification';
 import {
   ShieldAlert,
   Award,
@@ -30,7 +30,7 @@ export const LandingPage: React.FC = () => {
       <InstallPromptBanner />
 
       {/* 1. TOP NAVBAR */}
-      <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md border-b border-hairline safe-top pt-4 sm:pt-0">
+      <header className="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md border-b border-hairline safe-top">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <img
@@ -99,7 +99,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         <p className="text-xs text-stone mt-3">
-          100% Free &bull; Cloud Firestore Real-time Sync &bull; Zero Mock Data
+          Free to Start &bull; Instant Cloud Sync &bull; Works Online &amp; Offline
         </p>
       </section>
 
@@ -115,7 +115,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {/* Card 1: 4 Habit Types + Just Tracking */}
+          {/* Card 1: 5 Behavioral Modes + Just Tracking */}
           <div className="bg-surface-card border border-hairline rounded-3xl p-6 shadow-xs hover:shadow-md transition-all">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-5">
               <Target size={26} />
@@ -137,7 +137,7 @@ export const LandingPage: React.FC = () => {
               Hardcore Challenges
             </h3>
             <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
-              Lock in high-stakes 7, 9, 11, or Custom Days sprints. Miss a day, and face the strict <strong>-90% health penalty</strong>. Survive all required completions to earn permanent trophies and massive XP bonuses.
+              Lock in high-stakes 7, 9, 11, or Custom Days sprints. Miss a day, and face the strict <strong>-{GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT}% hearts penalty</strong>. Survive all required completions to earn permanent trophies and massive XP bonuses.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export const LandingPage: React.FC = () => {
               "Will Habit" Gamification
             </h3>
             <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
-              Earn XP points based on difficulty, priority, and streak multipliers. Level up from <em>{GAME_RULES.DEFAULT_LEVEL_TITLE}</em> to <em>Legendary Monk</em> with Duolingo-style hearts vitality protection.
+              Earn XP points based on difficulty, priority, and streak multipliers. Level up from <em>{GAME_RULES.DEFAULT_LEVEL_TITLE}</em> to <em>Legendary Monk</em> with game-inspired {GAME_RULES.STARTING_HEARTS}-heart vitality protection.
             </p>
           </div>
 
@@ -169,7 +169,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. STREAK CHALLENGE SHOWCASE (10 MILESTONES) */}
+      {/* 4. STREAK CHALLENGE SHOWCASE */}
       <section className="bg-surface-bone border-y border-hairline py-14 my-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
@@ -178,33 +178,22 @@ export const LandingPage: React.FC = () => {
                 GAMIFIED RETENTION
               </span>
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-ink tracking-tight mt-1">
-                The 10 Streak Challenge Milestones
+                The {STREAK_CHALLENGES.length} Streak Challenge Milestones
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-charcoal max-w-md">
-              From Day 1 (The Spark) to Day 500 (Legendary Monk), your consistency is recognized with permanent trophies.
+              From Day {STREAK_CHALLENGES[0].days} ({STREAK_CHALLENGES[0].title}) to Day {STREAK_CHALLENGES[STREAK_CHALLENGES.length - 1].days} ({STREAK_CHALLENGES[STREAK_CHALLENGES.length - 1].title}), your consistency is recognized with permanent trophies.
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            {[
-              { days: '1D', title: 'The Spark' },
-              { days: '7D', title: 'One-Week Strong' },
-              { days: '10D', title: 'Double Digits' },
-              { days: '15D', title: 'Fortitude' },
-              { days: '30D', title: 'Monthly Master' },
-              { days: '60D', title: 'Transformer' },
-              { days: '100D', title: 'Centurion of Will' },
-              { days: '200D', title: 'Unwavering' },
-              { days: '365D', title: 'Year of Triumph' },
-              { days: '500D', title: 'Legendary Monk' },
-            ].map((m) => (
+            {STREAK_CHALLENGES.map((m) => (
               <div
-                key={m.days}
+                key={m.badgeLabel}
                 className="bg-surface-card border border-hairline p-3 rounded-2xl text-center shadow-2xs"
               >
                 <div className="font-mono text-base font-bold text-primary mb-0.5">
-                  {m.days}
+                  {m.badgeLabel}
                 </div>
                 <div className="text-xs font-medium text-ink truncate">{m.title}</div>
               </div>

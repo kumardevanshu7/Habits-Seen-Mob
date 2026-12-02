@@ -1,8 +1,8 @@
 {
-  "versionCode": 16,
-  "versionName": "1.0.16",
+  "versionCode": 17,
+  "versionName": "1.0.17",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed Onboarding local timezone anchor date, LogMissed unlock guard, Challenge title wrapping, update build code fallback, live stats recompute on habit edits, and unified HabitSeen branding.",
+  "notes": "Hardened Sudden Death revival race/hydration/foreground countdown guards, AuthModal password reset & error handling & legal links, Category edit duplicate guard, PairSlotsGroup dead branch/aria cleanup, and LandingPage milestone sync.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T12:00:00.000Z"
+  "updatedAt": "2026-12-02T12:10:00.000Z"
 }

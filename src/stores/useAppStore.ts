@@ -159,6 +159,7 @@ interface AppState {
 
   // Timer Habit Break
   habitBreaks: HabitBreak[];
+  habitBreaksLoaded: boolean;
   setHabitBreaks: (breaks: HabitBreak[]) => void;
   addHabitBreak: (data: {
     name: string;
@@ -532,10 +533,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   habitBreaks: [],
+  habitBreaksLoaded: false,
   setHabitBreaks: (incoming) => {
     const u = get().user;
     if (u && !u.isOnboarded && u.lastFactoryResetAt) {
-      set({ habitBreaks: [] });
+      set({ habitBreaks: [], habitBreaksLoaded: true });
       return;
     }
     // 1. Deduplicate by unique ID
@@ -554,7 +556,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         cleaned.push(brk);
       }
     }
-    set({ habitBreaks: cleaned });
+    set({ habitBreaks: cleaned, habitBreaksLoaded: true });
   },
 
   challenges: [],
@@ -648,12 +650,27 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   updateCategory: async (updated) => {
-    const { currentUser } = get();
+    const { currentUser, categories } = get();
+    const cleanedName = updated.name.replace(/\s+/g, ' ').trim();
+    if (!cleanedName) {
+      throw new Error('Please provide a category name.');
+    }
+    const norm = normalizeCategoryKey(cleanedName);
+    const duplicate = categories.find(
+      (c) => c.id !== updated.id && normalizeCategoryKey(c.name) === norm
+    );
+    if (duplicate) {
+      throw new Error(`A category named "${cleanedName}" already exists.`);
+    }
+    const normalizedCategory: Category = {
+      ...updated,
+      name: cleanedName,
+    };
     if (currentUser) {
-      await updateCategoryInDb(currentUser.uid, updated);
+      await updateCategoryInDb(currentUser.uid, normalizedCategory);
     }
     set((s) => ({
-      categories: s.categories.map((c) => (c.id === updated.id ? updated : c)),
+      categories: s.categories.map((c) => (c.id === normalizedCategory.id ? normalizedCategory : c)),
     }));
   },
 
@@ -2279,9 +2296,22 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   softResetAccount: async () => {
-    if (isSuddenDeathRunning) return;
-    const { currentUser, user, habits, categories, habitBreaks, challenges } = get();
+    if (isSuddenDeathRunning || isResettingAccount) return;
+    const {
+      currentUser,
+      user,
+      habits,
+      categories,
+      habitBreaks,
+      challenges,
+      habitsLoaded,
+      logsLoaded,
+      challengesLoaded,
+      habitBreaksLoaded,
+    } = get();
     if (!currentUser || !user || !user.isOnboarded) return;
+    // Wait until Firestore snapshots finish hydrating so we never record empty counts mid-load
+    if (!habitsLoaded || !logsLoaded || !challengesLoaded || !habitBreaksLoaded) return;
     // Guard against race conditions: only trigger if hearts <= 0
     if ((user.gamification?.hearts ?? 5) > 0) return;
 
@@ -2363,6 +2393,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   resetEntireAccount: async () => {
+    if (isResettingAccount || isSuddenDeathRunning) return;
     const { currentUser, user } = get();
     if (!currentUser) {
       throw new Error('No signed-in user account found.');
@@ -2379,6 +2410,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         logsLoaded: true,
         categories: [DEFAULT_CATEGORY],
         habitBreaks: [],
+        habitBreaksLoaded: true,
         challenges: [],
         challengesLoaded: true,
         cloudSyncStatus: 'synced',
@@ -2449,6 +2481,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       logs: {},
       logsLoaded: false,
       habitBreaks: [],
+      habitBreaksLoaded: false,
       challenges: [],
       challengesLoaded: false,
     });

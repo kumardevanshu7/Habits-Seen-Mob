@@ -6,6 +6,7 @@ import {
   signInWithCredential,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInAnonymously,
   signOut,
   onAuthStateChanged,
@@ -142,6 +143,10 @@ export const signInWithEmail = async (email: string, pass: string) => {
 
 export const signUpWithEmail = async (email: string, pass: string) => {
   return await createUserWithEmailAndPassword(auth, email, pass);
+};
+
+export const resetPasswordForEmail = async (email: string) => {
+  return await sendPasswordResetEmail(auth, email);
 };
 
 export const signInAsGuest = async () => {

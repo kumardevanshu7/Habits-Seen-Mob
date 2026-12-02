@@ -4,7 +4,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { CATEGORY_ICONS, CATEGORY_COLORS } from '../../constants/iconsAndColors';
 import { IconPicker } from '../ui/IconPicker';
-import { useAppStore } from '../../stores/useAppStore';
+import { useAppStore, normalizeCategoryKey } from '../../stores/useAppStore';
 import { Category } from '../../types/habit';
 import { boostVibrancy, getContrastIconColor } from '../../utils/colorUtils';
 import clsx from 'clsx';
@@ -53,16 +53,17 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
     e.preventDefault();
     if (submittingRef.current || isSubmitting) return;
 
-    const trimmed = name.trim();
+    const trimmed = name.replace(/\s+/g, ' ').trim();
     if (!trimmed) {
       setError('Please provide a category name');
       return;
     }
 
+    const norm = normalizeCategoryKey(trimmed);
     const alreadyExists = categories.some(
       (c) =>
         c.id !== categoryToEdit?.id &&
-        c.name.trim().toLowerCase() === trimmed.toLowerCase()
+        normalizeCategoryKey(c.name) === norm
     );
     if (alreadyExists) {
       setError(`A category named "${trimmed}" already exists.`);
@@ -109,10 +110,13 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
   const SelectedIconComp =
     CATEGORY_ICONS.find((i) => i.id === selectedIcon)?.icon || CATEGORY_ICONS[0].icon;
 
+  const isDefaultCategory = Boolean(categoryToEdit?.isDefault || categoryToEdit?.id === 'cat-others');
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      isBusy={isSubmitting}
       title={categoryToEdit ? 'Edit & Rename Category' : 'Create New Category'}
       subtitle={
         categoryToEdit
@@ -123,19 +127,27 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Name Input */}
-        <Input
-          label="Category Name"
-          placeholder="e.g. Fitness & Power, Mindful Coding"
-          value={name}
-          maxLength={40}
-          onChange={(e) => {
-            setName(e.target.value);
-            if (error) setError('');
-          }}
-          error={error}
-          autoFocus
-          required
-        />
+        <div className="space-y-1">
+          <Input
+            label="Category Name"
+            placeholder="e.g. Fitness & Power, Mindful Coding"
+            value={name}
+            maxLength={40}
+            disabled={isSubmitting || isDefaultCategory}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (error) setError('');
+            }}
+            error={error}
+            autoFocus={!isDefaultCategory}
+            required
+          />
+          {isDefaultCategory && (
+            <p className="text-[11px] text-charcoal ml-1">
+              Default category name is locked, but you can customize its icon and color.
+            </p>
+          )}
+        </div>
 
         {/* Live Preview Pill with Clear Visual Theme */}
         <div className="p-4 bg-surface-card border border-hairline rounded-2xl flex items-center justify-between shadow-2xs">
@@ -168,11 +180,11 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
           accentColor={vibrantColor}
         />
 
-        {/* 20 Curated Distinct Vibrant Colors Selection */}
+        {/* Curated Distinct Vibrant Colors Selection */}
         <div>
           <div className="flex items-center justify-between mb-2 ml-1">
             <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal">
-              Choose Category Color (20 Distinct Vibrant Tones)
+              Choose Category Color ({CATEGORY_COLORS.length} Distinct Vibrant Tones)
             </label>
             <span className="text-[10px] font-mono font-bold text-charcoal uppercase">
               {CATEGORY_COLORS.find((c) => c.hex === selectedColor)?.name || 'Custom'}
@@ -181,15 +193,16 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
           <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 sm:gap-2.5 p-2.5 bg-surface-card rounded-2xl border border-hairline">
             {CATEGORY_COLORS.map((col) => {
               const isSelected = selectedColor === col.hex;
-              const isLightColor = col.hex === '#EAB308' || col.hex === '#84CC16' || col.hex === '#F59E0B';
+              const checkColor = getContrastIconColor(col.hex);
               return (
                 <button
                   type="button"
                   key={col.hex}
                   title={col.name}
+                  disabled={isSubmitting}
                   onClick={() => setSelectedColor(col.hex)}
                   className={clsx(
-                    'h-11 w-full rounded-xl border border-hairline/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs',
+                    'h-11 w-full rounded-xl border border-hairline/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs disabled:opacity-60',
                     isSelected
                       ? 'ring-3 ring-ink ring-offset-2 scale-105 shadow-md z-10'
                       : 'hover:opacity-90 hover:scale-105'
@@ -199,10 +212,8 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
                   {isSelected && (
                     <Check
                       size={18}
-                      className={clsx(
-                        'stroke-[3] drop-shadow-sm',
-                        isLightColor ? 'text-ink' : 'text-white'
-                      )}
+                      className="stroke-[3] drop-shadow-sm"
+                      style={{ color: checkColor }}
                     />
                   )}
                 </button>
@@ -213,7 +224,7 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
 
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-hairline">
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>

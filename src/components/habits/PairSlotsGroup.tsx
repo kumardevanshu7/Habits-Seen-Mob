@@ -29,16 +29,26 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
     { id: `${pair.id}:right`, title: pair.rightTitle },
   ]);
 
+  if (flatChunks.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-zinc-200 px-3 py-2 text-xs text-zinc-400 text-center">
+        No pairs configured
+      </div>
+    );
+  }
+
   if (flatChunks.length === 2) {
     return (
       <div className="grid grid-cols-2 rounded-2xl border-2 border-zinc-200 overflow-hidden divide-x-2 divide-zinc-200 bg-zinc-50">
-        {flatChunks.map((chunk) => {
+        {flatChunks.map((chunk, idx) => {
           const done = completedSet.has(chunk.id);
+          const displayTitle = chunk.title?.trim() || `Part ${idx + 1}`;
           return (
             <button
               key={chunk.id}
               type="button"
               disabled={readOnly}
+              aria-pressed={done}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleSlot?.(chunk.id);
@@ -49,9 +59,9 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
                 !readOnly && 'cursor-pointer active:scale-[0.98]',
                 done
                   ? 'bg-emerald-500 text-white'
-                  : 'bg-zinc-50 hover:bg-purple-50/70 text-zinc-800'
+                  : clsx('bg-zinc-50 text-zinc-800', !readOnly && 'hover:bg-emerald-50/60')
               )}
-              title={done ? `${chunk.title} (Done · 50%)` : `Tap to complete 50%: ${chunk.title}`}
+              title={done ? `${displayTitle} (Done · 50%)` : `Tap to complete 50%: ${displayTitle}`}
             >
               <div className="min-w-0 flex-1">
                 <span
@@ -61,7 +71,7 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
                     done && 'font-bold'
                   )}
                 >
-                  {chunk.title}
+                  {displayTitle}
                 </span>
                 <span
                   className={clsx(
@@ -95,16 +105,18 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
     <div
       className={clsx(
         'grid gap-2',
-        flatChunks.length === 3 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
+        flatChunks.length >= 6 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
       )}
     >
       {flatChunks.map((chunk, idx) => {
         const done = completedSet.has(chunk.id);
+        const displayTitle = chunk.title?.trim() || `Part ${idx + 1}`;
         return (
           <button
             key={chunk.id}
             type="button"
             disabled={readOnly}
+            aria-pressed={done}
             onClick={(e) => {
               e.stopPropagation();
               onToggleSlot?.(chunk.id);
@@ -115,7 +127,10 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
               !readOnly && 'cursor-pointer active:scale-[0.98]',
               done
                 ? 'bg-emerald-500 border-emerald-600 text-white shadow-xs'
-                : 'bg-zinc-50 hover:bg-emerald-50/60 border-zinc-200 hover:border-emerald-300 text-zinc-800'
+                : clsx(
+                    'bg-zinc-50 border-zinc-200 text-zinc-800',
+                    !readOnly && 'hover:bg-emerald-50/60 hover:border-emerald-300'
+                  )
             )}
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -134,7 +149,7 @@ export const PairSlotsGroup: React.FC<PairSlotsGroupProps> = ({
                   done && 'font-bold'
                 )}
               >
-                {chunk.title}
+                {displayTitle}
               </span>
             </div>
 
