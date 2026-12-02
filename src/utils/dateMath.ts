@@ -70,9 +70,24 @@ export function isHabitDueOnDate(
   const targetKey = format(targetDate, 'yyyy-MM-dd');
   const { startDate, endDate } = habit.schedule;
 
-  // Bound check
-  if (startDate && targetKey < startDate) return false;
   if (endDate && targetKey > endDate) return false;
+
+  // If the user explicitly recorded a log (including 1-time past backfill before startDate),
+  // treat this date as active/due so DayStrip, Month Calendar, HabitsView, and Perfect Day stats include it.
+  const existingLog = allLogs?.[`${habit.id}_${targetKey}`];
+  if (
+    existingLog &&
+    (existingLog.status === 'COMPLETED' ||
+      existingLog.status === 'EXCUSED' ||
+      existingLog.status === 'SKIPPED' ||
+      existingLog.status === 'MISSED' ||
+      existingLog.status === 'FAILED')
+  ) {
+    return true;
+  }
+
+  // Bound check (only when there is no explicit recorded log on targetKey)
+  if (startDate && targetKey < startDate) return false;
 
   const { type, daysOfWeek, daysOfMonth, daysOfYear, repeatEveryDays, daysPerPeriod } = habit.frequency;
 

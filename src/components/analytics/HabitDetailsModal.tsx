@@ -113,10 +113,10 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
   };
 
   const renderLogWorkValue = (log: HabitLog) => {
-    switch (habit.type) {
+    switch (liveHabit.type) {
       case 'TIMER': {
         const secs = log.valueTimerSeconds ?? 0;
-        const targetSecs = habit.config?.timer?.targetSeconds ?? 0;
+        const targetSecs = liveHabit.config?.timer?.targetSeconds ?? 0;
         return (
           <span className="font-mono text-xs font-bold text-ink">
             {formatSecondsReadable(secs)} <span className="text-stone text-[10px] font-normal">/ {formatSecondsReadable(targetSecs)}</span>
@@ -125,8 +125,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
       }
       case 'NUMERIC': {
         const num = log.valueNumeric ?? 0;
-        const goal = habit.config?.numeric?.goal ?? 1;
-        const unit = habit.config?.numeric?.unit ? ` ${habit.config.numeric.unit}` : '';
+        const goal = liveHabit.config?.numeric?.goal ?? 1;
+        const unit = liveHabit.config?.numeric?.unit ? ` ${liveHabit.config.numeric.unit}` : '';
         return (
           <span className="font-mono text-xs font-bold text-ink">
             {num} <span className="text-stone text-[10px] font-normal">/ {goal}{unit}</span>
@@ -135,7 +135,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
       }
       case 'CHECKLIST': {
         const done = log.valueChecklistCompletedItemIds?.length ?? 0;
-        const total = habit.config?.checklist?.items?.length ?? 0;
+        const total = liveHabit.config?.checklist?.items?.length ?? 0;
         return (
           <span className="font-mono text-xs font-bold text-ink">
             {done} <span className="text-stone text-[10px] font-normal">/ {total} items done</span>
@@ -143,7 +143,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         );
       }
       case 'PAIR': {
-        const slotIds = getPairSlotIds(habit.config?.pair?.pairs);
+        const slotIds = getPairSlotIds(liveHabit.config?.pair?.pairs);
         const valid = new Set(slotIds);
         const done = (log.valuePairCompletedSlotIds || []).filter((id) => valid.has(id)).length;
         return (
@@ -530,7 +530,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 </span>
                 <p className="font-mono text-2xl font-bold text-primary mt-1">
                   {currentStreak}{' '}
-                  <span className="text-xs font-sans text-charcoal">days</span>
+                  <span className="text-xs font-sans text-charcoal">{currentStreak === 1 ? 'day' : 'days'}</span>
                 </p>
               </div>
 
@@ -540,7 +540,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                 </span>
                 <p className="font-mono text-2xl font-bold text-ink mt-1">
                   {bestStreak}{' '}
-                  <span className="text-xs font-sans text-charcoal">days</span>
+                  <span className="text-xs font-sans text-charcoal">{bestStreak === 1 ? 'day' : 'days'}</span>
                 </p>
               </div>
 
@@ -864,7 +864,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
                     isPastSelectable && !isSelectedForBackfill && 'hover:border-primary hover:bg-primary/10 cursor-pointer ring-1 ring-amber-400/50',
                     !isPastSelectable && 'cursor-default',
                     isFuture && 'opacity-35 bg-surface-bone/50 text-charcoal/50 border-hairline/30',
-                    isToday && 'border-primary ring-1 ring-primary/30 font-bold bg-primary/5 text-primary'
+                    isToday && !isSelectedForBackfill && !isCompleted && !isExcused && !isMissed && !isSkipped && 'border-primary ring-1 ring-primary/30 font-bold bg-primary/5 text-primary',
+                    isToday && (isCompleted || isExcused || isMissed || isSkipped) && 'ring-2 ring-primary/50 font-bold'
                   )}
                   title={`${dateKey}: ${
                     isSelectedForBackfill

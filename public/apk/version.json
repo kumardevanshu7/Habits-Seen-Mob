@@ -1,8 +1,8 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.11",
+  "versionCode": 12,
+  "versionName": "1.0.12",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Fixed Challenge header card alignment and Daily Log day-box edge clipping on mobile.",
+  "notes": "Fixed past backfill visibility on DayStrip & Month Calendar, synced Perfect Day awards, live streaks, and Global Consistency Score in Analytics.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T08:40:00.000Z"
+  "updatedAt": "2026-12-02T09:30:00.000Z"
 }

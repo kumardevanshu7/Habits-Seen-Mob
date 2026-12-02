@@ -1080,15 +1080,53 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const updatedHabit = buildHabitWithRecomputedStats(habit, updatedLogs, {
       pastBackfillUsedAt: new Date().toISOString(),
     });
+    const updatedHabitsList = state.habits.map((h) => (h.id === habitId ? updatedHabit : h));
 
     let updatedUser: UserProfile | undefined;
-    if (state.user && totalXpDelta > 0) {
-      const newTotalXp = Math.max(0, state.user.gamification.totalXp + totalXpDelta);
+    if (state.user) {
+      const uniqueDates = Array.from(new Set(newlySaved.map((n) => n.log.date))).sort();
+      let perfectDayXpDelta = 0;
+      let bonusHeartsTotal = 0;
+      let runningPerfectDays = [...(state.user.gamification.perfectDaysCompleted || [])];
+      const baseMaxHearts = calculateMaxHearts(Math.max(0, state.user.gamification.totalXp + totalXpDelta));
+      let runningHearts = state.user.gamification.hearts ?? 5;
+
+      for (const dKey of uniqueDates) {
+        const pd = checkPerfectDayTransition(
+          updatedHabitsList,
+          updatedLogs,
+          dKey,
+          runningPerfectDays,
+          runningHearts,
+          baseMaxHearts
+        );
+        if (pd.extraBonusXp !== 0 || pd.justAwarded) {
+          perfectDayXpDelta += pd.extraBonusXp;
+          bonusHeartsTotal += pd.bonusHeartHealed;
+          runningHearts = Math.min(baseMaxHearts, runningHearts + pd.bonusHeartHealed);
+          runningPerfectDays = pd.updatedPerfectDays;
+        }
+      }
+
+      const combinedXpDelta = totalXpDelta + perfectDayXpDelta;
+      const newTotalXp = Math.max(0, state.user.gamification.totalXp + combinedXpDelta);
       const lvlInfo = levelFromXp(newTotalXp);
       const oldMaxHearts = state.user.gamification.maxHearts ?? 5;
       const newMaxHearts = calculateMaxHearts(newTotalXp);
       const heartCapacityGain = Math.max(0, newMaxHearts - oldMaxHearts);
-      const newHearts = Math.min(newMaxHearts, (state.user.gamification.hearts ?? 5) + heartCapacityGain);
+      const newHearts = Math.min(
+        newMaxHearts,
+        (state.user.gamification.hearts ?? 5) + heartCapacityGain + bonusHeartsTotal
+      );
+
+      const allUpdatedLogsArr = Object.values(updatedLogs);
+      const validCount = allUpdatedLogsArr.filter(
+        (l) => l.status === 'COMPLETED' || l.status === 'EXCUSED'
+      ).length;
+      const newConsistency =
+        allUpdatedLogsArr.length > 0
+          ? Math.round((validCount / allUpdatedLogsArr.length) * 100)
+          : state.user.gamification.consistencyScore ?? 100;
 
       updatedUser = {
         ...state.user,
@@ -1099,6 +1137,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
           levelTitle: lvlInfo.title,
           hearts: newHearts,
           maxHearts: newMaxHearts,
+          consistencyScore: newConsistency,
+          perfectDaysCompleted: runningPerfectDays,
         },
       };
     }

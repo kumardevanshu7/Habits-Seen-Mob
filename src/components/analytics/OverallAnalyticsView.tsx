@@ -4,6 +4,7 @@ import { WILL_HABIT_TIERS, CATEGORY_ICONS } from '../../constants/iconsAndColors
 import { levelFromXp, GAME_RULES } from '../../constants/gamification';
 import { boostVibrancy, getContrastIconColor } from '../../utils/colorUtils';
 import { isChallengeActive } from '../../utils/challengeState';
+import { computeHabitStreaks } from '../../utils/streakEngine';
 import {
   Award,
   Flame,
@@ -61,7 +62,6 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
   const userLevel = user?.gamification?.level ?? 1;
   const userXp = user?.gamification?.totalXp ?? 0;
   const userTitle = user?.gamification?.levelTitle ?? 'Will Habit Initiate';
-  const userConsistency = user?.gamification?.consistencyScore ?? 100;
 
   const lvlInfo = levelFromXp(userXp);
   const currentTier =
@@ -69,11 +69,31 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
   const nextTier = WILL_HABIT_TIERS.find((t) => t.level === userLevel + 1);
   const xpProgress = lvlInfo.progress * 100;
 
-  // Total Completed Logs
+  // Live streaks per habit so backfilled & same-day completions never show stale stats
+  const liveStreaksByHabitId = React.useMemo(() => {
+    const map: Record<string, { currentStreak: number; bestStreak: number }> = {};
+    for (const h of habits) {
+      const s = computeHabitStreaks(h, logs || {});
+      map[h.id] = {
+        currentStreak: Math.max(s.currentStreak ?? 0, 0),
+        bestStreak: Math.max(s.bestStreak ?? 0, h.stats?.bestStreak ?? 0),
+      };
+    }
+    return map;
+  }, [habits, logs]);
+
+  // Total Completed Logs & Live Consistency
   const allLogsArray = Object.values(logs);
   const totalCompletedLogs = allLogsArray.filter((l) => l.status === 'COMPLETED').length;
+  const completedOrExcusedLogsCount = allLogsArray.filter(
+    (l) => l.status === 'COMPLETED' || l.status === 'EXCUSED'
+  ).length;
+  const userConsistency =
+    allLogsArray.length > 0
+      ? Math.round((completedOrExcusedLogsCount / allLogsArray.length) * 100)
+      : (user?.gamification?.consistencyScore ?? 100);
   const bestOverallStreak = habits.reduce(
-    (max, h) => Math.max(max, h.stats?.bestStreak ?? 0),
+    (max, h) => Math.max(max, liveStreaksByHabitId[h.id]?.bestStreak ?? h.stats?.bestStreak ?? 0),
     0
   );
 
@@ -196,16 +216,18 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
     (h) => !h.isArchived && h.frequency?.type !== 'JUST_TRACKING'
   );
   const masteryHabitsCount = streakHabitsList.filter(
-    (h) => (h.stats?.currentStreak ?? 0) >= 30
+    (h) => (liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0) >= 30
   ).length;
-  const momentumHabitsCount = streakHabitsList.filter(
-    (h) => (h.stats?.currentStreak ?? 0) >= 7 && (h.stats?.currentStreak ?? 0) < 30
-  ).length;
-  const formingHabitsCount = streakHabitsList.filter(
-    (h) => (h.stats?.currentStreak ?? 0) >= 1 && (h.stats?.currentStreak ?? 0) < 7
-  ).length;
+  const momentumHabitsCount = streakHabitsList.filter((h) => {
+    const s = liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0;
+    return s >= 7 && s < 30;
+  }).length;
+  const formingHabitsCount = streakHabitsList.filter((h) => {
+    const s = liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0;
+    return s >= 1 && s < 7;
+  }).length;
   const atRiskHabitsCount = streakHabitsList.filter(
-    (h) => (h.stats?.currentStreak ?? 0) === 0
+    (h) => (liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0) === 0
   ).length;
   const excusedShieldCount = allLogsArray.filter((l) => l.status === 'EXCUSED').length;
 
@@ -332,7 +354,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
             <Flame size={14} className="text-primary" /> Top Active Streak
           </span>
           <p className="font-mono text-2xl sm:text-3xl font-bold text-primary mt-1">
-            {bestOverallStreak} <span className="text-xs font-sans text-charcoal">days</span>
+            {bestOverallStreak} <span className="text-xs font-sans text-charcoal">{bestOverallStreak === 1 ? 'day' : 'days'}</span>
           </p>
         </div>
 
@@ -631,7 +653,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
               const hCompleted = hLogs.filter((l) => l.status === 'COMPLETED').length;
               const hSuccessRate =
                 hLogs.length > 0 ? Math.round((hCompleted / hLogs.length) * 100) : 0;
-              const streak = h.stats?.currentStreak || 0;
+              const streak = liveStreaksByHabitId[h.id]?.currentStreak ?? h.stats?.currentStreak ?? 0;
 
               return (
                 <div
