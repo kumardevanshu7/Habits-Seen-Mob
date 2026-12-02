@@ -1,8 +1,8 @@
 {
-  "versionCode": 9,
-  "versionName": "1.0.9",
+  "versionCode": 10,
+  "versionName": "1.0.10",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Consistent release signing keystore configured in CI so in-app GitHub OTA updates match local builds cleanly with Google Sign-In and data preservation.",
+  "notes": "Simplified Timer card (removed Play button, crisp min:sec slider + Done check), removed cluttered math chips on cards, turned Challenge rules into clean bullets with aligned footer buttons, and made app copy minimal and crisp.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-01T22:00:00.000Z"
+  "updatedAt": "2026-12-02T08:25:00.000Z"
 }

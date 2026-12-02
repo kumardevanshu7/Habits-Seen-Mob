@@ -458,8 +458,8 @@ export const HabitBreakHub: React.FC = () => {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         isBusy={isSubmitting}
-        title="Start Habit Break Timer"
-        subtitle="Specify what you want to quit and launch your continuous abstinence chronometer"
+        title="Quit Habit Timer"
+        subtitle="Track your clean streak"
         maxWidth="lg"
       >
         <form onSubmit={handleCreate} className="space-y-4 w-full min-w-0">
@@ -537,7 +537,7 @@ export const HabitBreakHub: React.FC = () => {
                   Start Date & Time
                 </label>
                 <p className="text-[11px] text-charcoal/75 mt-0.5">
-                  Launch immediately or specify when your streak began
+                  Start now or pick an earlier time
                 </p>
               </div>
 
@@ -831,7 +831,7 @@ export const HabitBreakHub: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5 ml-1">
-              Why are you breaking this habit? (Your North Star)
+              Why are you quitting? (Optional)
             </label>
             <textarea
               rows={2}

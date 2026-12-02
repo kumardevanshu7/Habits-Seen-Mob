@@ -227,8 +227,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        title="Discipline Profile & Settings"
-        subtitle="Your vitality, willpower rank, security guard, and account controls"
+        title="Profile & Settings"
+        subtitle="Stats, cloud sync & app updates"
         maxWidth="md"
       >
         <div className="space-y-5 pt-1">
@@ -969,7 +969,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </h4>
             </div>
             <p className="text-xs text-red-800 leading-relaxed">
-              Permanently wipes all habits, history logs, breaks, and categories from Cloud Firestore. Restarts onboarding from scratch for a fresh beginning.
+              Erases all habits and logs from cloud &amp; starts fresh.
             </p>
             <Button
               type="button"

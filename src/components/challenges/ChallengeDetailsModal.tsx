@@ -93,14 +93,14 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`${challenge.name} — Challenge Analytics`}
-      subtitle={`Hardcore ${targetDays}-Day Challenge • Started ${
+      title={challenge.name}
+      subtitle={`${targetDays}-Day Challenge • ${
         challenge.startDate && isValid(parseISO(challenge.startDate))
-          ? format(parseISO(challenge.startDate), 'dd MMM yyyy')
-          : 'Recently'
+          ? format(parseISO(challenge.startDate), 'dd MMM')
+          : 'Active'
       }${
         challenge.endDate && isValid(parseISO(challenge.endDate))
-          ? ` • Ends ${format(parseISO(challenge.endDate), 'dd MMM yyyy')}`
+          ? ` – ${format(parseISO(challenge.endDate), 'dd MMM yyyy')}`
           : ''
       }`}
       maxWidth="xl"
@@ -132,11 +132,11 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
                   </span>
                 ) : challenge.status === 'FAILED' ? (
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-600 text-white">
-                    ✕ Challenge Expired / Failed
+                    Failed
                   </span>
                 ) : (
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">
-                    ⚠️ -90% Health Penalty Active
+                    -90% Hearts Risk
                   </span>
                 )}
               </div>
@@ -149,7 +149,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <div className="text-right mr-2">
               <span className="text-[10px] font-bold uppercase text-charcoal block">
-                Overall Progress
+                Progress
               </span>
               <span className="font-mono text-2xl font-black text-ink">
                 {completionPct}%
@@ -169,11 +169,11 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* 2. KEY ANALYTICS METRICS (6 CARDS) */}
+        {/* 2. KEY METRICS */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl">
             <span className="text-xs text-charcoal flex items-center gap-1.5">
-              <CheckCircle2 size={14} className="text-badge-success" /> Days Conquered
+              <CheckCircle2 size={14} className="text-badge-success" /> Days Done
             </span>
             <p className="font-mono text-2xl font-black text-badge-success mt-1">
               {completedCount}{' '}
@@ -183,11 +183,11 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
 
           <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl">
             <span className="text-xs text-charcoal flex items-center gap-1.5">
-              <Target size={14} className="text-primary" /> Completions Left
+              <Target size={14} className="text-primary" /> Days Left
             </span>
             <p className="font-mono text-2xl font-black text-ink mt-1">
               {daysRemaining}{' '}
-              <span className="text-xs font-sans text-charcoal">needed</span>
+              <span className="text-xs font-sans text-charcoal">days</span>
             </p>
           </div>
 
@@ -205,7 +205,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
 
           <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl">
             <span className="text-xs text-charcoal flex items-center gap-1.5">
-              <Zap size={14} className="text-amber-500" /> EXP Earned
+              <Zap size={14} className="text-amber-500" /> XP Earned
             </span>
             <p className="font-mono text-2xl font-black text-amber-600 mt-1">
               +{challenge.totalXpEarned || completedCount * dailyXp}{' '}
@@ -215,7 +215,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
 
           <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl">
             <span className="text-xs text-charcoal flex items-center gap-1.5">
-              <Heart size={14} className="text-red-500" /> Health Impact
+              <Heart size={14} className="text-red-500" /> Hearts
             </span>
             <div className="flex items-center gap-2 mt-1 font-mono text-sm font-bold">
               <span className="text-emerald-600">
@@ -230,7 +230,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
 
           <div className="p-3.5 bg-surface-card border border-hairline rounded-2xl">
             <span className="text-xs text-charcoal flex items-center gap-1.5">
-              <TrendingUp size={14} className="text-blue-600" /> Survival Rate
+              <TrendingUp size={14} className="text-blue-600" /> Success Rate
             </span>
             <p className="font-mono text-2xl font-black text-blue-600 mt-1">
               {disciplineIntegrity}%
@@ -238,9 +238,8 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* 3. PROGRESS BAR & VICTORY BONUS TRACKER */}
-        <div className="p-4 sm:p-5 bg-surface-card border border-hairline rounded-3xl space-y-3.5 shadow-2xs">
-          {/* Header & Reward Pill */}
+        {/* 3. PROGRESS BAR */}
+        <div className="p-4 bg-surface-card border border-hairline rounded-3xl space-y-3 shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="w-7 h-7 rounded-full bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
@@ -248,10 +247,10 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
               </span>
               <div>
                 <h4 className="font-display font-bold text-sm text-ink leading-tight">
-                  Completion Trajectory
+                  Progress
                 </h4>
                 <span className="text-[11px] text-charcoal font-medium">
-                  {completedCount} of {targetDays} days completed ({completionPct}%)
+                  {completedCount} of {targetDays} days ({completionPct}%)
                 </span>
               </div>
             </div>
@@ -265,20 +264,16 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
             </div>
           </div>
 
-          {/* Progress Bar with Indicator */}
-          <div className="space-y-1">
-            <div className="w-full bg-surface-bone h-3 rounded-full overflow-hidden border border-hairline/80">
-              <div
-                className="h-full rounded-full transition-all duration-500 shadow-2xs"
-                style={{
-                  width: `${completionPct}%`,
-                  backgroundColor: vibrantColor,
-                }}
-              />
-            </div>
+          <div className="w-full bg-surface-bone h-3 rounded-full overflow-hidden border border-hairline/80">
+            <div
+              className="h-full rounded-full transition-all duration-500 shadow-2xs"
+              style={{
+                width: `${completionPct}%`,
+                backgroundColor: vibrantColor,
+              }}
+            />
           </div>
 
-          {/* Timeline & Status Footer (2 Clean Rows Instead of Squished 1 Row) */}
           <div className="space-y-2 pt-1 border-t border-hairline/60">
             <div className="flex items-center justify-between text-xs text-charcoal">
               <span>
@@ -288,7 +283,7 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
                 </strong>
               </span>
               <span>
-                Target End:{' '}
+                End:{' '}
                 <strong className="text-ink font-mono font-bold">
                   {safeFormat(challenge.endDate, 'dd MMM yyyy')}
                 </strong>
@@ -305,19 +300,18 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
             >
               <span>
                 {failedCount === 0
-                  ? '🔥 Unbroken Zero-Excuse Record!'
-                  : `⚠️ ${failedCount} day(s) penalized (-${GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT}% HP each)`}
+                  ? '🔥 Perfect Streak Active'
+                  : `⚠️ ${failedCount} day(s) missed (-${GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT}% ❤️ each)`}
               </span>
             </div>
           </div>
         </div>
 
-        {/* 4. DAY-BY-DAY CHALLENGE TIMELINE MATRIX */}
+        {/* 4. DAILY LOG */}
         <div className="p-4 bg-surface-card border border-hairline rounded-2xl space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h4 className="text-xs font-bold uppercase tracking-wider text-charcoal flex items-center gap-1.5">
-              <Calendar size={14} className="text-primary" /> Day-by-Day Execution Matrix (
-              {targetDays} Days)
+              <Calendar size={14} className="text-primary" /> Daily Log ({targetDays} Days)
             </h4>
             <div className="flex items-center gap-3 text-[11px] font-semibold">
               <span className="flex items-center gap-1 text-badge-success">
@@ -371,34 +365,36 @@ export const ChallengeDetailsModal: React.FC<ChallengeDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* 5. RULES REMINDER */}
-        <div className="p-3.5 bg-red-50/70 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-900">
-          <AlertTriangle size={16} className="text-red-600 shrink-0 mt-0.5" />
-          <div>
-            <strong className="block">Active Hardcore Rules Contract:</strong>
-            <span>
-              1. Mandatory daily completion • 2. Missing even 1 task deducts {GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT}% of your
-              Health (Hearts) • 3. Zero excuses or reasons accepted.
-            </span>
+        {/* 5. RULES REMINDER (Clean Bullet Points) */}
+        <div className="p-3.5 bg-red-50/70 border border-red-200 rounded-2xl text-xs text-red-900 space-y-1.5">
+          <div className="flex items-center gap-2 font-bold">
+            <AlertTriangle size={15} className="text-red-600 shrink-0" />
+            <span>Challenge Rules</span>
           </div>
+          <ul className="list-disc pl-5 space-y-1 text-red-800/90 leading-snug">
+            <li>Finish all tasks daily</li>
+            <li>Missing a day costs {GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT}% Hearts</li>
+            <li>No excuses or skips</li>
+          </ul>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-hairline gap-2 flex-wrap">
+        {/* Clean Single-Row Footer Actions */}
+        <div className={clsx('pt-3 border-t border-hairline grid gap-2.5', onEdit ? 'grid-cols-2' : 'grid-cols-1')}>
           {onEdit && (
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               onClick={() => {
                 onClose();
                 onEdit(challenge);
               }}
-              className="gap-1.5 text-xs"
+              className="w-full justify-center gap-1.5 text-xs font-bold"
             >
-              <Pencil size={14} /> Edit Challenge & Tasks
+              <Pencil size={14} /> Edit Tasks
             </Button>
           )}
-          <Button variant="dark" onClick={onClose} className="ml-auto">
-            Close Challenge Analytics
+          <Button variant="dark" size="md" onClick={onClose} className="w-full justify-center text-xs font-bold">
+            Close
           </Button>
         </div>
       </div>

@@ -13,8 +13,6 @@ import {
   Calendar,
   Link2,
   CheckSquare,
-  Hash,
-  Clock,
 } from 'lucide-react';
 import clsx from 'clsx';
 import confetti from 'canvas-confetti';
@@ -163,13 +161,22 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     }
   };
 
-  const handleLockDay = () => {
+  const handleLockDay = (finalTimerSeconds?: number) => {
     if (isDateLocked || isManualLocked) {
       handleLockedAttempt();
       return;
     }
-    logHabit(habit.id, dateKey, { lockDay: true });
-    showCompletedLockedNotice('🔒 Completed & locked for today!');
+    if (habit.type === 'TIMER' && typeof finalTimerSeconds === 'number') {
+      const cleanSecs = Math.max(0, Math.floor(finalTimerSeconds));
+      setCurrentTimerSecs(cleanSecs);
+      if (!isCompleted) {
+        confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+      }
+      logHabit(habit.id, dateKey, { valueTimerSeconds: cleanSecs, lockDay: true });
+    } else {
+      logHabit(habit.id, dateKey, { lockDay: true });
+    }
+    showCompletedLockedNotice('🔒 Done & locked for today!');
   };
 
   const handleCommitNumeric = (nextValue: number) => {
@@ -322,22 +329,6 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       ? `${completedChecklistIds.length}/${checklistItems.length}`
       : null;
 
-  const numericTargetTag =
-    numericOperator === 'LESS_THAN'
-      ? `< ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`
-      : numericOperator === 'EXACTLY'
-      ? `= ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`
-      : numericOperator === 'ANY_VALUE'
-      ? `> 0${numericUnit ? ` ${numericUnit}` : ''}`
-      : `≥ ${numericGoal}${numericUnit ? ` ${numericUnit}` : ''}`;
-
-  const timerTargetTag =
-    timerOperator === 'LESS_THAN'
-      ? `< ${formatTimerClock(targetSeconds)}`
-      : timerOperator === 'ANY_VALUE'
-      ? '> 0s'
-      : `≥ ${formatTimerClock(targetSeconds)}`;
-
   // Calculate Progress Percentage for Progress Bar
   const progressPercent = useMemo(() => {
     if (isCompleted) return 100;
@@ -468,28 +459,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 {habit.type === 'PAIR' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
                     <Link2 size={9} />
-                    {allPairSlotIds.length === 2 ? `50/50 · ${multiBadgeLabel}` : `Chunks · ${multiBadgeLabel}`}
+                    {multiBadgeLabel}
                   </span>
                 )}
 
                 {habit.type === 'CHECKLIST' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                     <CheckSquare size={9} />
-                    Chunks · {multiBadgeLabel}
-                  </span>
-                )}
-
-                {habit.type === 'NUMERIC' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
-                    <Hash size={9} />
-                    {numericTargetTag}
-                  </span>
-                )}
-
-                {habit.type === 'TIMER' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                    <Clock size={9} />
-                    {timerTargetTag}
+                    {multiBadgeLabel}
                   </span>
                 )}
               </div>
@@ -741,28 +718,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               {habit.type === 'PAIR' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
                   <Link2 size={11} />
-                  {allPairSlotIds.length === 2 ? `50/50 (${multiBadgeLabel})` : `Chunks (${multiBadgeLabel})`}
+                  {multiBadgeLabel}
                 </span>
               )}
 
               {habit.type === 'CHECKLIST' && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                   <CheckSquare size={11} />
-                  Chunks ({multiBadgeLabel})
-                </span>
-              )}
-
-              {habit.type === 'NUMERIC' && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">
-                  <Hash size={11} />
-                  {numericTargetTag}
-                </span>
-              )}
-
-              {habit.type === 'TIMER' && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
-                  <Clock size={11} />
-                  {timerTargetTag}
+                  {multiBadgeLabel}
                 </span>
               )}
             </div>
@@ -846,9 +809,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
               {/* Right side: Date + Action */}
               <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-medium">
-                  <Calendar size={13} />
-                  <span>{format(parseISO(dateKey), 'dd MMMM')}</span>
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-zinc-100 text-zinc-600 text-xs font-medium">
+                  <Calendar size={12} />
+                  <span>{format(parseISO(dateKey), 'dd MMM')}</span>
                 </div>
 
                 {habit.type === 'PAIR' || habit.type === 'CHECKLIST' ? (

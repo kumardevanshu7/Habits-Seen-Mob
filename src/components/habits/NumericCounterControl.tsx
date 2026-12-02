@@ -18,17 +18,7 @@ interface NumericCounterControlProps {
 }
 
 function getOperatorPrefix(op: NumericOperator): string {
-  switch (op) {
-    case 'LESS_THAN':
-      return '< ';
-    case 'EXACTLY':
-      return '= ';
-    case 'ANY_VALUE':
-      return '> 0 · ';
-    case 'AT_LEAST':
-    default:
-      return '≥ ';
-  }
+  return op === 'LESS_THAN' ? '< ' : '';
 }
 
 function getQuickSteps(goal: number): number[] {
@@ -254,8 +244,8 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
             }}
             className="mt-1.5 w-full py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-all active:scale-95 shadow-2xs"
           >
-            <Lock size={10} />
-            <span>Complete & Lock</span>
+            <Check size={11} strokeWidth={3} />
+            <span>Done</span>
           </button>
         )}
       </div>
@@ -332,32 +322,17 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
                   : `/ ${getOperatorPrefix(operator)}${goal} ${unit}`.trim()}
               </span>
             </div>
-            {!isLocked && (
-              <span
-                className={clsx(
-                  'block text-[10px] font-medium leading-tight mt-0.5',
-                  isLessThanMode && activeDisplayValue >= goal
-                    ? 'text-amber-700 font-semibold'
-                    : operator === 'EXACTLY' && activeDisplayValue > goal
-                    ? 'text-amber-700 font-semibold'
-                    : isCompleted && canExceedTarget
-                    ? 'text-emerald-700 font-semibold'
-                    : 'text-zinc-400'
-                )}
-              >
+            {!isLocked && (isLessThanMode && activeDisplayValue >= goal || operator === 'EXACTLY' && activeDisplayValue > goal) && (
+              <span className="block text-[10px] font-semibold text-amber-700 leading-tight mt-0.5">
                 {isLessThanMode && activeDisplayValue >= goal
-                  ? `Must be < ${goal} ${unit} to complete`
-                  : operator === 'EXACTLY' && activeDisplayValue > goal
-                  ? `Over exact target (= ${goal}) · tap −`
-                  : isCompleted && canExceedTarget
-                  ? 'Goal met! Add more or tap Complete to lock'
-                  : 'Tap number to type · or use − / +'}
+                  ? `Must be < ${goal} ${unit}`
+                  : `Target is ${goal} · tap −`}
               </span>
             )}
             {isLocked && isCompleted && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 mt-0.5">
                 <Lock size={10} />
-                <span>Completed & Locked</span>
+                <span>Locked</span>
               </span>
             )}
           </button>
@@ -412,22 +387,19 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
         </div>
       </div>
 
-      {/* Explicit Complete & Lock Bar (AT_LEAST / ANY_VALUE after hitting goal) */}
+      {/* Clean Done & Lock action after hitting goal */}
       {canExceedTarget && isCompleted && !isLocked && onLockDay && (
-        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-emerald-200/80">
-          <span className="text-[11px] font-medium text-emerald-800">
-            Finished adding extra?
-          </span>
+        <div className="flex justify-end pt-1">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onLockDay();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
           >
-            <Lock size={12} />
-            <span>Complete & Lock</span>
+            <Check size={13} strokeWidth={2.75} />
+            <span>Done & Lock</span>
           </button>
         </div>
       )}

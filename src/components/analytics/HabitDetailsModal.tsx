@@ -352,7 +352,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={liveHabit.name}
-      subtitle={liveHabit.description || 'Behavioral analytics & consistency tracker'}
+      subtitle={liveHabit.description || 'Habit progress & history'}
       maxWidth="xl"
     >
       <div className="space-y-6">
@@ -918,8 +918,8 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
             </div>
             <span className="text-charcoal/75">
               {hasUsedBackfill
-                ? '🔒 1-time past entry backfill already used for this habit.'
-                : '💡 Missed past days? Use "Log Past (1×)" once via Security verification.'}
+                ? '🔒 1-time past backfill used.'
+                : '💡 Missed a day? Tap "Log Past (1×)" above (one-time).'}
             </span>
           </div>
         </div>
@@ -930,7 +930,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <History size={16} className="text-primary shrink-0" />
               <h4 className="text-xs font-bold uppercase tracking-wider text-ink truncate">
-                Daily Work &amp; Performance History
+                Activity Log
               </h4>
             </div>
             <span className="text-[11px] font-mono font-bold text-charcoal bg-surface-bone px-2.5 py-0.5 rounded-full border border-hairline shrink-0 whitespace-nowrap">
@@ -1073,7 +1073,7 @@ export const HabitDetailsModal: React.FC<HabitDetailsModalProps> = ({
         {/* FOOTER CLOSE */}
         <div className="flex justify-end pt-2">
           <Button variant="dark" onClick={onClose}>
-            Close Statistics
+            Close
           </Button>
         </div>
       </div>

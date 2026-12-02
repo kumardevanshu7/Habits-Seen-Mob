@@ -551,8 +551,8 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         title={habitToEdit ? 'Edit Habit' : 'Create New Habit'}
         subtitle={
           habitToEdit
-            ? 'Update cadence, targets, or priority order (0-100)'
-            : 'Configure your behavioral habit, cadence, and priority order'
+            ? 'Update goal, schedule, or priority'
+            : 'Set your goal and schedule'
         }
         maxWidth="xl"
         isBusy={isSubmitting}
