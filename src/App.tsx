@@ -21,6 +21,8 @@ import { isModalHandlingPopState, closeTopModal } from './components/ui/Modal';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { useShallow } from 'zustand/react/shallow';
+import { DirectOta, isDirectOtaAvailable } from './services/directOta';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Button } from './components/ui/Button';
 import { AlertCircle } from 'lucide-react';
@@ -103,16 +105,43 @@ export const App: React.FC = () => {
     setChallenges,
     resetStore,
     checkAndEnforceMidnightRollover,
-    recalculateGamificationAudit,
     user,
-    habits,
     habitsLoaded,
     logsLoaded,
-    challenges,
     challengesLoaded,
+    habitBreaksLoaded,
     selectedDate,
     setSelectedDate,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      currentUser: s.currentUser,
+      authLoading: s.authLoading,
+      setCurrentUser: s.setCurrentUser,
+      setAuthLoading: s.setAuthLoading,
+      profileLoading: s.profileLoading,
+      profileStatus: s.profileStatus,
+      syncError: s.syncError,
+      setUser: s.setUser,
+      setProfileLoading: s.setProfileLoading,
+      setProfileStatus: s.setProfileStatus,
+      setSyncError: s.setSyncError,
+      setCloudSyncMeta: s.setCloudSyncMeta,
+      setCategories: s.setCategories,
+      setHabits: s.setHabits,
+      setLogs: s.setLogs,
+      setHabitBreaks: s.setHabitBreaks,
+      setChallenges: s.setChallenges,
+      resetStore: s.resetStore,
+      checkAndEnforceMidnightRollover: s.checkAndEnforceMidnightRollover,
+      user: s.user,
+      habitsLoaded: s.habitsLoaded,
+      logsLoaded: s.logsLoaded,
+      challengesLoaded: s.challengesLoaded,
+      habitBreaksLoaded: s.habitBreaksLoaded,
+      selectedDate: s.selectedDate,
+      setSelectedDate: s.setSelectedDate,
+    }))
+  );
 
   const liveTodayKey = useTodayKey();
   const prevLiveTodayRef = useRef(liveTodayKey);
@@ -141,8 +170,10 @@ export const App: React.FC = () => {
   const [brandLegalTab, setBrandLegalTab] = useState<BrandLegalTab>('explore');
   const [splashTimedOut, setSplashTimedOut] = useState(false);
   const [userProceeded, setUserProceeded] = useState(false);
+  const [enteredOfflineWithoutAuth, setEnteredOfflineWithoutAuth] = useState(false);
+  const [pwaApplyUpdate, setPwaApplyUpdate] = useState<(() => void) | null>(null);
   const [showExitToast, setShowExitToast] = useState(false);
-  const exitToastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const exitToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastBackPressTimeRef = useRef<number>(0);
 
   const navStateRef = useRef<{ tab: AppTab; category: string }>({
@@ -186,19 +217,32 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Inform Capacitor Live Updater that React mounted cleanly & schedule silent update check
+  // Inform native updaters AFTER App mounts cleanly, & listen for non-intrusive PWA refresh prompt
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
       CapacitorUpdater.notifyAppReady().catch((e) => {
         console.warn('CapacitorUpdater notifyAppReady error:', e);
       });
+      if (isDirectOtaAvailable()) {
+        DirectOta.markBootHealthy().catch(() => {});
+      }
     }
+    const handlePwaReady = (e: Event) => {
+      const fn = (e as CustomEvent).detail;
+      if (typeof fn === 'function') {
+        setPwaApplyUpdate(() => fn);
+      }
+    };
+    window.addEventListener('hs-pwa-update-ready', handlePwaReady);
     const timer = setTimeout(() => {
       void import('./stores/useUpdateStore')
         .then((m) => m.useUpdateStore.getState().initStartupCheck())
         .catch(() => {});
     }, 1500);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('hs-pwa-update-ready', handlePwaReady);
+    };
   }, []);
 
   // Global mobile back-gesture (popstate) listener
@@ -512,10 +556,12 @@ export const App: React.FC = () => {
       return;
     }
 
-    checkAndEnforceMidnightRollover();
+    checkAndEnforceMidnightRollover().catch((err) => {
+      console.warn('Midnight rollover check deferred:', err);
+    });
 
     // Schedule check at 12:00:02 AM every midnight
-    let timerId: NodeJS.Timeout;
+    let timerId: ReturnType<typeof setTimeout>;
     const scheduleMidnightRollover = () => {
       const now = new Date();
       const tomorrowMidnight = new Date(
@@ -528,7 +574,7 @@ export const App: React.FC = () => {
       );
       const msUntilMidnight = Math.max(1000, tomorrowMidnight.getTime() - now.getTime());
       timerId = setTimeout(() => {
-        checkAndEnforceMidnightRollover();
+        checkAndEnforceMidnightRollover().catch(() => {});
         scheduleMidnightRollover();
       }, msUntilMidnight);
     };
@@ -536,7 +582,7 @@ export const App: React.FC = () => {
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        checkAndEnforceMidnightRollover();
+        checkAndEnforceMidnightRollover().catch(() => {});
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -554,26 +600,6 @@ export const App: React.FC = () => {
     checkAndEnforceMidnightRollover,
   ]);
 
-  // Gamification self-healing audit: ONLY runs after collections finish initial hydration
-  useEffect(() => {
-    if (!currentUser || !user?.isOnboarded || !habitsLoaded || !logsLoaded || !challengesLoaded) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      recalculateGamificationAudit();
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [
-    currentUser,
-    user?.isOnboarded,
-    habitsLoaded,
-    logsLoaded,
-    challengesLoaded,
-    habits.length,
-    challenges.length,
-    recalculateGamificationAudit,
-  ]);
-
   // Startup Splash Screen with Anchor Date, Anime Quotes & Manual User "Proceed" Button
   if (!userProceeded || authLoading || (currentUser && profileLoading)) {
     return (
@@ -589,9 +615,38 @@ export const App: React.FC = () => {
           setAuthLoading(false);
           setProfileStatus('unknown');
           setProfileLoading(false);
+          try {
+            const cached = localStorage.getItem('hs_boot_cache_v1');
+            if (cached && !currentUser) {
+              setEnteredOfflineWithoutAuth(true);
+            }
+          } catch {}
         }}
         onReload={() => window.location.reload()}
       />
+    );
+  }
+
+  // If offline mode was forced before Firebase restored an existing cached user, don't flash Landing
+  if (!currentUser && enteredOfflineWithoutAuth) {
+    return (
+      <div className="min-h-dvh bg-canvas text-ink flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <div className="max-w-sm bg-surface-card border border-hairline rounded-3xl p-6 shadow-md space-y-3">
+          <AlertCircle size={28} className="text-amber-600 mx-auto" />
+          <h2 className="font-display font-bold text-lg text-ink">Waiting for Offline Auth Session</h2>
+          <p className="text-xs text-charcoal leading-relaxed">
+            Your previous account session couldn&apos;t verify while offline. Reconnect and retry, or go to sign in.
+          </p>
+          <div className="flex gap-2 pt-2">
+            <Button variant="outline" size="sm" className="flex-1" onClick={() => setEnteredOfflineWithoutAuth(false)}>
+              Sign In Page
+            </Button>
+            <Button variant="primary" size="sm" className="flex-1" onClick={() => window.location.reload()}>
+              Retry Connection
+            </Button>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -626,6 +681,8 @@ export const App: React.FC = () => {
     Boolean(user?.isOnboarded) &&
     habitsLoaded &&
     logsLoaded &&
+    challengesLoaded &&
+    habitBreaksLoaded &&
     typeof user?.gamification?.hearts === 'number' &&
     user.gamification.hearts <= 0;
 
@@ -633,6 +690,28 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-canvas text-ink flex flex-col selection:bg-primary selection:text-white">
       {/* PWA 1-TAP INSTALLATION PROMPT */}
       <InstallPromptBanner />
+
+      {/* NON-INTRUSIVE PWA UPDATE READY PILL */}
+      {pwaApplyUpdate && (
+        <div className="fixed bottom-24 right-4 z-[90] bg-ink text-white px-3.5 py-2 rounded-full shadow-lg border border-white/15 flex items-center gap-2.5 text-xs">
+          <span className="font-semibold">App update ready</span>
+          <button
+            type="button"
+            onClick={() => pwaApplyUpdate()}
+            className="px-2.5 py-0.5 rounded-full bg-primary text-white font-bold cursor-pointer"
+          >
+            Reload
+          </button>
+          <button
+            type="button"
+            onClick={() => setPwaApplyUpdate(null)}
+            className="text-stone hover:text-white cursor-pointer"
+            aria-label="Dismiss update prompt"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* ONBOARDING MODAL (Pops only when user has not completed onboarding in Firestore) */}
       {isOnboardingActive && (

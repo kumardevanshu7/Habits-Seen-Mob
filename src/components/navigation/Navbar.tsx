@@ -44,7 +44,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const hearts = user?.gamification?.hearts ?? 5;
   const maxHearts = user?.gamification?.maxHearts ?? 5;
   const totalXp = user?.gamification?.totalXp ?? 0;
-  const userName = user?.onboarding?.name || currentUser?.displayName || 'User';
+  const userName = user?.name || user?.onboarding?.name || currentUser?.displayName || 'User';
   const avatarUrl = user?.avatarUrl || currentUser?.photoURL;
   const [avatarLoadError, setAvatarLoadError] = useState(false);
 
@@ -118,7 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-primary group-hover:bg-rose-50 transition-colors">
                   <Play size={14} className="fill-primary translate-x-0.5" />
                 </div>
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white font-mono text-[9px] font-black shadow-xs animate-pulse">
+                <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono text-[9px] font-black shadow-xs animate-pulse">
                   {reelsCount}
                 </span>
               </button>

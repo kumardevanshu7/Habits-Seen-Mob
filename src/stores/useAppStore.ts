@@ -19,7 +19,7 @@ import {
   isDateInThisYear,
   isHabitDueOnDate,
 } from '../utils/dateMath';
-import { parseISO, addDays, format } from 'date-fns';
+import { parseISO, addDays, format, startOfWeek, endOfWeek, subWeeks, subMonths, startOfMonth, endOfMonth } from 'date-fns';
 import confetti from 'canvas-confetti';
 import {
   computeHabitStreaks,
@@ -2215,8 +2215,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const pastKey = format(pastD, 'yyyy-MM-dd');
 
       for (const h of habits) {
-        // Skip archived and "Just Tracking" habits (they never miss or penalize)
-        if (h.isArchived || h.frequency?.type === 'JUST_TRACKING') continue;
+        // Skip archived, "Just Tracking", and flexible-period (evaluated at period end below) habits
+        if (
+          h.isArchived ||
+          h.frequency?.type === 'JUST_TRACKING' ||
+          h.frequency?.type === 'DAYS_PER_PERIOD'
+        ) {
+          continue;
+        }
         // Never penalize dates before the habit was created/scheduled or before last Sudden Death (using local date keys!)
         const createdKey = isoToLocalDateKey(h.createdAt);
         const effectiveStart = h.schedule?.startDate || createdKey;
@@ -2229,6 +2235,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
         const logKey = `${h.id}_${pastKey}`;
         const existingLog = logs[logKey] || newlyMissedLogs[logKey];
+
+        // Untouched LESS_THAN (limit) days mean 0 consumed (do not penalize no-log at midnight);
+        // only fail if user explicitly logged a value that remained PARTIAL / over limit.
+        const isLessThanLimit =
+          (h.type === 'NUMERIC' && h.config.numeric?.operator === 'LESS_THAN') ||
+          (h.type === 'TIMER' && h.config.timer?.operator === 'LESS_THAN');
+        if (isLessThanLimit && !existingLog) {
+          continue;
+        }
 
         // If no log exists or it was left incomplete (PARTIAL) when the day ended at midnight:
         if (!existingLog || existingLog.status === 'PARTIAL') {
@@ -2248,6 +2263,55 @@ export const useAppStore = create<AppState>()((set, get) => ({
           missedDayIndices.add(i);
           totalXpLost += MIDNIGHT_MISSED_HABIT_XP_PENALTY;
         }
+      }
+    }
+
+    // Evaluate ended periods once for DAYS_PER_PERIOD (e.g. 3x/week) so non-chosen days never trigger false daily penalties
+    for (const h of habits) {
+      if (h.isArchived || h.frequency?.type !== 'DAYS_PER_PERIOD' || !h.frequency.daysPerPeriod) {
+        continue;
+      }
+      const { targetCount, period } = h.frequency.daysPerPeriod;
+      if (period === 'YEAR') continue;
+      const prevAnchor = period === 'MONTH' ? subMonths(todayDate, 1) : subWeeks(todayDate, 1);
+      const pStart = period === 'MONTH' ? startOfMonth(prevAnchor) : startOfWeek(prevAnchor, { weekStartsOn: 1 });
+      const pEnd = period === 'MONTH' ? endOfMonth(prevAnchor) : endOfWeek(prevAnchor, { weekStartsOn: 1 });
+      const pStartKey = format(pStart, 'yyyy-MM-dd');
+      const pEndKey = format(pEnd, 'yyyy-MM-dd');
+
+      if (pEndKey >= today) continue;
+      const createdKey = isoToLocalDateKey(h.createdAt);
+      const effectiveStart = h.schedule?.startDate || createdKey;
+      // Only enforce ended period if habit started at or before the start of that period & after last death
+      if (effectiveStart && effectiveStart > pStartKey) continue;
+      if (lastDeathKey && pEndKey <= lastDeathKey) continue;
+      if (h.schedule?.endDate && pStartKey > h.schedule.endDate) continue;
+
+      const logKey = `${h.id}_${pEndKey}`;
+      if (logs[logKey] || newlyMissedLogs[logKey]) continue;
+
+      const completedInPeriod = Object.values(logs).filter(
+        (l) =>
+          l.habitId === h.id &&
+          (l.status === 'COMPLETED' || l.status === 'EXCUSED') &&
+          l.date >= pStartKey &&
+          l.date <= pEndKey
+      ).length;
+
+      if (completedInPeriod < targetCount) {
+        const missedLog: HabitLog = {
+          date: pEndKey,
+          habitId: h.id,
+          status: 'MISSED',
+          missedReasonType: 'FORGOT_ACCIDENTAL',
+          missedReasonText: `Completed ${completedInPeriod}/${targetCount} target in ended ${period.toLowerCase()}`,
+          notes: 'Period shortfall at period end',
+          xpEarned: -MIDNIGHT_MISSED_HABIT_XP_PENALTY,
+          loggedAt: new Date().toISOString(),
+        };
+        newlyMissedLogs[logKey] = missedLog;
+        affectedHabitIds.add(h.id);
+        totalXpLost += MIDNIGHT_MISSED_HABIT_XP_PENALTY;
       }
     }
 
@@ -2344,6 +2408,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       logsLoaded,
       challengesLoaded,
     } = get();
+    const logsMeta = collectionMetaMap.get('logs');
+    const habitsMeta = collectionMetaMap.get('habits');
+    const challengesMeta = collectionMetaMap.get('challenges');
     if (
       !currentUser ||
       !user ||
@@ -2351,13 +2418,18 @@ export const useAppStore = create<AppState>()((set, get) => ({
       !user.gamification ||
       !habitsLoaded ||
       !logsLoaded ||
-      !challengesLoaded
+      !challengesLoaded ||
+      logsMeta?.fromCache === true ||
+      habitsMeta?.fromCache === true ||
+      challengesMeta?.fromCache === true
     ) {
       return;
     }
 
-    // 1. Valid habit IDs
-    const validHabitIds = new Set(habits.map((h) => h.id));
+    // 1. Valid active non-Just-Tracking habit IDs
+    const validHabitIds = new Set(
+      habits.filter((h) => h.frequency?.type !== 'JUST_TRACKING').map((h) => h.id)
+    );
 
     // 2. Sum XP from legitimate logs belonging to active habits
     const validLogs = Object.values(logs).filter((l) => validHabitIds.has(l.habitId));

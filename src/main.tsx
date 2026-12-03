@@ -55,16 +55,17 @@ if (Capacitor.isNativePlatform()) {
   import('virtual:pwa-register')
     .then(({ registerSW }) => {
       const updateSW = registerSW({
-        immediate: true,
+        immediate: false,
         onNeedRefresh() {
-          updateSW(true);
+          window.dispatchEvent(
+            new CustomEvent('hs-pwa-update-ready', { detail: () => updateSW(true) })
+          );
         },
         onRegistered(registration) {
           if (registration) {
-            registration.update();
             setInterval(() => {
               registration.update();
-            }, 60 * 1000);
+            }, 60 * 60 * 1000);
           }
         },
       });
@@ -111,9 +112,6 @@ try {
       </ErrorBoundary>
     </React.StrictMode>
   );
-  if (isDirectOtaAvailable()) {
-    DirectOta.markBootHealthy().catch(() => {});
-  }
 } catch (err: any) {
   renderFatalBootFallback(err?.message || 'Unable to start application.');
 }

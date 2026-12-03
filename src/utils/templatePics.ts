@@ -15,11 +15,9 @@ import imgAdult18 from '../template-pics/Glossy 18+ Restriction Badge.webp';
 import imgChilliPotato from '../template-pics/Glossy Chilli Potato Plate.webp';
 import imgChocolateBar from '../template-pics/Glossy Chocolate Bar Stack with Green Leaves.webp';
 import imgChocolateCake from '../template-pics/Glossy Chocolate Cake Slice on Plate.webp';
-import imgSpermSwarm from '../template-pics/Glossy Sperm Swarm Illustration.webp';
 import imgMcPuff from '../template-pics/Golden McPuff with Savory Filling.webp';
 import imgSamosa from '../template-pics/Golden Samosas with Green Chutney.webp';
 import imgLavaCake from '../template-pics/Molten Chocolate Lava Cake Delight.webp';
-import imgNoLust from '../template-pics/No Lust Lips Sticker.webp';
 import imgNoMoneyLoan from '../template-pics/No Money Loan Icon.webp';
 import imgNoSnapRequest from '../template-pics/No Snap Send Request.webp';
 import imgPaneerWrap from '../template-pics/Paneer Wraps with Green Chutney.webp';
@@ -51,7 +49,7 @@ export const TEMPLATE_PIC_CATEGORIES: TemplatePicCategoryMeta[] = [
   { id: 'sweets', label: 'Sweets & Chocolate', shortLabel: 'Sweets', emoji: '🍫' },
   { id: 'meals', label: 'Meals & Roti', shortLabel: 'Meals', emoji: '🫓' },
   { id: 'timepass', label: 'Timepass & Lifestyle', shortLabel: 'Timepass', emoji: '🎮' },
-  { id: 'self-control', label: 'Self-Control (18+)', shortLabel: '18+ Control', emoji: '🔞' },
+  { id: 'self-control', label: 'Self-Control & Focus (18+)', shortLabel: 'Self-Control', emoji: '🛡️' },
 ];
 
 export interface TemplatePic {
@@ -265,27 +263,13 @@ const STATIC_TEMPLATE_SEEDS: StaticTemplateSeed[] = [
     keywords: ['money', 'loan', 'udhar', 'borrow', 'lend', 'debt', 'spending', 'finance', 'lifestyle'],
   },
 
-  // 6. Self-Control (18+)
+  // 6. Self-Control (18+ gated)
   {
     filename: 'Glossy 18+ Restriction Badge.webp',
-    name: '18+ Adult Content',
+    name: 'Digital Self-Control',
     url: imgAdult18,
     category: 'self-control',
-    keywords: ['18+', 'adult', 'porn', 'nsfw', 'self control', 'nofap'],
-  },
-  {
-    filename: 'Glossy Sperm Swarm Illustration.webp',
-    name: 'NoFap / Masturbation',
-    url: imgSpermSwarm,
-    category: 'self-control',
-    keywords: ['nofap', 'masturbation', 'semen retention', '18+', 'self control', 'urge'],
-  },
-  {
-    filename: 'No Lust Lips Sticker.webp',
-    name: 'No Lust / Control',
-    url: imgNoLust,
-    category: 'self-control',
-    keywords: ['no lust', 'lust', 'urges', 'self control', 'brahmacharya', '18+'],
+    keywords: ['18+', 'adult', 'screen', 'digital detox', 'self control', 'focus', 'impulse'],
   },
 ];
 
@@ -348,20 +332,40 @@ export function getShortTemplateName(rawName: string): string {
   return clean || trimmed;
 }
 
+// Filter explicit / store-policy-sensitive filenames from dynamic discovery as well.
+const BLOCKED_TEMPLATE_FILENAME_PATTERN = /(sperm|lust)/i;
+
 // Vite's import.meta.glob dynamically imports all images from src/template-pics/
 // so any newly added image dropped into the folder is also loaded automatically.
 const dynamicImageModules = import.meta.glob<{ default: string }>(
-  '../template-pics/*.{png,jpg,jpeg,webp,svg,PNG,JPG,JPEG,WEBP,SVG}',
+  [
+    '../template-pics/*.{png,jpg,jpeg,webp,svg,PNG,JPG,JPEG,WEBP,SVG}',
+    '!../template-pics/*Sperm*',
+    '!../template-pics/*sperm*',
+    '!../template-pics/*Lust*',
+    '!../template-pics/*lust*',
+  ],
   { eager: true }
 );
 
-export function getTemplatePicList(): TemplatePic[] {
+let cachedTemplatePics: TemplatePic[] | null = null;
+let cachedAdultSafeTemplatePics: TemplatePic[] | null = null;
+
+function buildSortedTemplatePicList(): TemplatePic[] {
+  if (cachedTemplatePics) return cachedTemplatePics;
+
   const list: TemplatePic[] = [...STATIC_TEMPLATE_PICS];
   const seenIds = new Set<string>(STATIC_TEMPLATE_PICS.map((item) => item.id.toLowerCase()));
 
   for (const [path, mod] of Object.entries(dynamicImageModules)) {
     const filename = path.split('/').pop() || '';
-    if (!filename || seenIds.has(filename.toLowerCase())) continue;
+    if (
+      !filename ||
+      BLOCKED_TEMPLATE_FILENAME_PATTERN.test(filename) ||
+      seenIds.has(filename.toLowerCase())
+    ) {
+      continue;
+    }
     seenIds.add(filename.toLowerCase());
 
     const fullName = filename.replace(/\.[^/.]+$/, '').trim();
@@ -379,7 +383,17 @@ export function getTemplatePicList(): TemplatePic[] {
     });
   }
 
-  return list.sort((a, b) => a.name.localeCompare(b.name));
+  cachedTemplatePics = list.sort((a, b) => a.name.localeCompare(b.name));
+  cachedAdultSafeTemplatePics = cachedTemplatePics.filter((item) => item.category !== 'self-control');
+  return cachedTemplatePics;
+}
+
+export function getTemplatePicList(options?: { includeAdult?: boolean }): TemplatePic[] {
+  const allPics = buildSortedTemplatePicList();
+  if (options?.includeAdult === false) {
+    return cachedAdultSafeTemplatePics || allPics.filter((item) => item.category !== 'self-control');
+  }
+  return allPics;
 }
 
 export function getTemplateCategoryMeta(categoryId: TemplatePicCategoryId): TemplatePicCategoryMeta {

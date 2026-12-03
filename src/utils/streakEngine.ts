@@ -399,6 +399,11 @@ export function computeHabitStreaks(
 }
 
 export function calculateXpForCompletion(habit: Habit, streak: number): number {
+  // JUST_TRACKING is zero-pressure logging (never farms XP/level or deducts hearts)
+  if (habit.frequency?.type === 'JUST_TRACKING') {
+    return 0;
+  }
+
   const base = 50;
   // Streak multiplier
   let streakMultiplier = 1.0;

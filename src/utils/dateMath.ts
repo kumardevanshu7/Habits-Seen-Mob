@@ -21,6 +21,45 @@ export function formatDateKey(date: Date): string {
   return format(date, 'yyyy-MM-dd');
 }
 
+// Per-snapshot memoized index of COMPLETED counts per `${habitId}_${period}_${periodKey}`
+const periodCompletedIndexCache = new WeakMap<
+  Record<string, HabitLog>,
+  Map<string, number>
+>();
+
+export function getPeriodKeyForDate(
+  date: Date,
+  period: 'WEEK' | 'MONTH' | 'YEAR'
+): string {
+  if (period === 'MONTH') return format(date, 'yyyy-MM');
+  if (period === 'YEAR') return format(date, 'yyyy');
+  return format(startOfWeek(date, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+}
+
+function getOrBuildPeriodIndex(allLogs: Record<string, HabitLog>): Map<string, number> {
+  const existing = periodCompletedIndexCache.get(allLogs);
+  if (existing) return existing;
+
+  const index = new Map<string, number>();
+  for (const log of Object.values(allLogs)) {
+    if (!log || log.status !== 'COMPLETED' || !log.date) continue;
+    try {
+      const d = parseISO(log.date);
+      if (Number.isNaN(d.getTime())) continue;
+      const weekKey = `${log.habitId}_WEEK_${format(startOfWeek(d, { weekStartsOn: 1 }), 'yyyy-MM-dd')}`;
+      const monthKey = `${log.habitId}_MONTH_${format(d, 'yyyy-MM')}`;
+      const yearKey = `${log.habitId}_YEAR_${format(d, 'yyyy')}`;
+      index.set(weekKey, (index.get(weekKey) || 0) + 1);
+      index.set(monthKey, (index.get(monthKey) || 0) + 1);
+      index.set(yearKey, (index.get(yearKey) || 0) + 1);
+    } catch {
+      // ignore invalid date strings
+    }
+  }
+  periodCompletedIndexCache.set(allLogs, index);
+  return index;
+}
+
 export function calculateDaysBetween(startDateStr?: string, endDateStr?: string): number {
   if (!startDateStr || !endDateStr) return 0;
   try {
@@ -131,37 +170,19 @@ export function isHabitDueOnDate(
         return true;
       }
 
-      // Check completions within targetDate's period
-      let pStart: Date;
-      let pEnd: Date;
-      if (period === 'MONTH') {
-        pStart = startOfMonth(targetDate);
-        pEnd = endOfMonth(targetDate);
-      } else if (period === 'YEAR') {
-        pStart = startOfYear(targetDate);
-        pEnd = endOfYear(targetDate);
-      } else {
-        pStart = startOfWeek(targetDate, { weekStartsOn: 1 });
-        pEnd = endOfWeek(targetDate, { weekStartsOn: 1 });
-      }
-
-      let completedCount = 0;
-      for (const log of Object.values(allLogs)) {
-        if (log.habitId === habit.id && log.status === 'COMPLETED') {
-          const lDate = parseISO(log.date);
-          if (isWithinInterval(lDate, { start: pStart, end: pEnd })) {
-            completedCount++;
-          }
-        }
-      }
+      const pKey = getPeriodKeyForDate(targetDate, period);
+      const index = getOrBuildPeriodIndex(allLogs);
+      const completedCount = index.get(`${habit.id}_${period}_${pKey}`) || 0;
 
       // Due only while target count in period is not yet met
       return completedCount < targetCount;
     }
 
     case 'INTERVAL_REPEAT': {
-      if (!startDate) return true;
-      const start = parseISO(startDate);
+      const anchorStr =
+        startDate ||
+        (habit.createdAt ? format(parseISO(habit.createdAt), 'yyyy-MM-dd') : getTodayKey());
+      const start = parseISO(anchorStr);
       const diff = differenceInCalendarDays(targetDate, start);
       if (diff < 0) return false;
       const interval = repeatEveryDays && repeatEveryDays > 0 ? repeatEveryDays : 1;

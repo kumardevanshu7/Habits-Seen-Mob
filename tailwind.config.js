@@ -61,6 +61,12 @@ export default {
       ringWidth: {
         '3': '3px',
       },
+      spacing: {
+        '22': '5.5rem',
+      },
+      animation: {
+        'spin-slow': 'spin 8s linear infinite',
+      },
     },
   },
   plugins: [],

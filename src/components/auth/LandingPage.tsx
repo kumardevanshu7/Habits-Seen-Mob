@@ -150,7 +150,7 @@ export const LandingPage: React.FC = () => {
               "Will Habit" Gamification
             </h3>
             <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
-              Earn XP points based on difficulty, priority, and streak multipliers. Level up from <em>{GAME_RULES.DEFAULT_LEVEL_TITLE}</em> to <em>Legendary Monk</em> with game-inspired {GAME_RULES.STARTING_HEARTS}-heart vitality protection.
+              Earn XP points based on priority and streak multipliers. Level up from <em>{GAME_RULES.DEFAULT_LEVEL_TITLE}</em> to <em>Legendary Monk</em> with game-inspired {GAME_RULES.STARTING_HEARTS}-heart vitality protection.
             </p>
           </div>
 
@@ -224,7 +224,7 @@ export const LandingPage: React.FC = () => {
                 setLegalTab('privacy');
                 setLegalModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-850 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
+              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
             >
               Privacy Policy
             </button>
@@ -234,7 +234,7 @@ export const LandingPage: React.FC = () => {
                 setLegalTab('terms');
                 setLegalModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-850 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
+              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
             >
               Terms of Service
             </button>
@@ -244,7 +244,7 @@ export const LandingPage: React.FC = () => {
                 setLegalTab('explore');
                 setLegalModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-850 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
+              className="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-zinc-800/80 transition-all cursor-pointer font-medium"
             >
               Arigato Labs
             </button>

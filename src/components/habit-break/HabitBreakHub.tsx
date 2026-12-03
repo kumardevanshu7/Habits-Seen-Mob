@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAppStore, deduplicateCategories } from '../../stores/useAppStore';
 import { HabitBreak, RelapseRecord } from '../../types/habit';
 import { CATEGORY_ICONS } from '../../constants/iconsAndColors';
@@ -40,7 +40,7 @@ import {
 } from '../../utils/templatePics';
 
 export const HabitBreakHub: React.FC = () => {
-  const { habitBreaks, categories, addHabitBreak, relapseHabitBreak, deleteHabitBreak } =
+  const { user, habitBreaks, categories, addHabitBreak, relapseHabitBreak, deleteHabitBreak } =
     useAppStore();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -54,8 +54,12 @@ export const HabitBreakHub: React.FC = () => {
   const relapseModalBreak = habitBreaks.find((b) => b.id === relapseModalBreakId) || null;
   const viewingHistoryBreak = habitBreaks.find((b) => b.id === viewingHistoryBreakId) || null;
 
-  // Form State
-  const templateList = getTemplatePicList();
+  // Form State (memoized + age-gated for 18+ self-control templates)
+  const includeAdultTemplates = user?.age === undefined || user.age >= 18;
+  const templateList = useMemo(
+    () => getTemplatePicList({ includeAdult: includeAdultTemplates }),
+    [includeAdultTemplates]
+  );
   const [templateSearch, setTemplateSearch] = useState('');
   const [selectedTemplateCategory, setSelectedTemplateCategory] = useState<'all' | TemplatePicCategoryId>('all');
   const [name, setName] = useState('');

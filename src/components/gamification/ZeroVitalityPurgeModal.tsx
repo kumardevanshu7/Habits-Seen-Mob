@@ -240,7 +240,12 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
       className="fixed inset-0 z-[9999] bg-[#0c0505] text-white flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto select-none animate-in fade-in duration-300"
     >
       {/* Background Warning Ambient Glow */}
-      <div className="absolute inset-0 bg-radial from-red-600/20 via-transparent to-black pointer-events-none" />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background: 'radial-gradient(circle at center, rgba(220, 38, 38, 0.2) 0%, transparent 55%, #000000 100%)',
+        }}
+      />
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-600 via-amber-500 to-red-600 animate-pulse" />
 
       {/* Main Revival Container */}

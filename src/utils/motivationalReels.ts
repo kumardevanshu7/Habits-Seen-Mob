@@ -30,6 +30,7 @@ export const REELS_CACHE_NAME = 'habitseen-reels-v1';
 const REELS_HASH_STORAGE_KEY = 'hs_reels_cached_hashes';
 const REELS_PACK_STORAGE_KEY = 'hs_reels_pack_hash';
 const GITHUB_REELS_BASE_URL =
+  import.meta.env.VITE_REELS_BASE_URL ||
   'https://raw.githubusercontent.com/kumardevanshu7/Habits-Seen-Mob/main/src/motiv-reels';
 
 const TAGLINES = [
@@ -45,11 +46,17 @@ const TAGLINES = [
   'The body achieves what the mind believes.',
 ];
 
-const RAW_MANIFEST: ReelsManifest =
-  ((import.meta as any).env?.VITE_REELS_MANIFEST as ReelsManifest) || {
-    hash: 'empty',
-    items: [],
-  };
+const rawEnvManifest = (import.meta as any).env?.VITE_REELS_MANIFEST;
+const RAW_MANIFEST: ReelsManifest = (() => {
+  if (typeof rawEnvManifest === 'string') {
+    try {
+      return JSON.parse(rawEnvManifest) as ReelsManifest;
+    } catch {
+      return { hash: 'empty', items: [] };
+    }
+  }
+  return (rawEnvManifest as ReelsManifest) || { hash: 'empty', items: [] };
+})();
 
 export const REELS_PACK_HASH = RAW_MANIFEST.hash || 'empty';
 
@@ -178,6 +185,27 @@ export async function syncChangedReels(
 ): Promise<void> {
   if (isSyncingReels || typeof window === 'undefined' || !('caches' in window)) return;
   if (!MOTIVATIONAL_REELS.length) return;
+
+  // Respect user's Data Saver / cellular connection — avoid heavy background downloads over metered mobile networks
+  const navConn = (navigator as any).connection;
+  if (navConn) {
+    if (navConn.saveData) return;
+    if (navConn.type === 'cellular' || navConn.effectiveType === '2g' || navConn.effectiveType === 'slow-2g') {
+      return;
+    }
+  }
+
+  // Ensure enough free browser quota (>= 150 MB) before background bulk caching
+  try {
+    if (navigator.storage?.estimate) {
+      const { quota = 0, usage = 0 } = await navigator.storage.estimate();
+      if (quota > 0 && quota - usage < 150 * 1024 * 1024) {
+        return;
+      }
+    }
+  } catch {
+    // ignore storage estimate errors
+  }
 
   try {
     const savedPackHash = localStorage.getItem(REELS_PACK_STORAGE_KEY);

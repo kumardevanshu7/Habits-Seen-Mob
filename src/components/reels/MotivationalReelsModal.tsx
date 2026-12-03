@@ -52,6 +52,15 @@ export const MotivationalReelsModal: React.FC<MotivationalReelsModalProps> = ({
   const touchStartY = useRef<number | null>(null);
   const lastWheelTime = useRef<number>(0);
   const lastTapTime = useRef<number>(0);
+  const playIconTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartBurstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (playIconTimerRef.current) clearTimeout(playIconTimerRef.current);
+      if (heartBurstTimerRef.current) clearTimeout(heartBurstTimerRef.current);
+    };
+  }, []);
 
   // Sync currentIndex when reopening
   useEffect(() => {
@@ -156,7 +165,8 @@ export const MotivationalReelsModal: React.FC<MotivationalReelsModalProps> = ({
         handleToggleLike();
       }
       setShowHeartBurst(true);
-      setTimeout(() => setShowHeartBurst(false), 900);
+      if (heartBurstTimerRef.current) clearTimeout(heartBurstTimerRef.current);
+      heartBurstTimerRef.current = setTimeout(() => setShowHeartBurst(false), 900);
       return;
     }
 
@@ -170,7 +180,8 @@ export const MotivationalReelsModal: React.FC<MotivationalReelsModalProps> = ({
         setIsPlaying(false);
       }
       setShowPlayIcon(true);
-      setTimeout(() => setShowPlayIcon(false), 600);
+      if (playIconTimerRef.current) clearTimeout(playIconTimerRef.current);
+      playIconTimerRef.current = setTimeout(() => setShowPlayIcon(false), 600);
     }
   }, [currentReel, likedReelIds, handleToggleLike]);
 

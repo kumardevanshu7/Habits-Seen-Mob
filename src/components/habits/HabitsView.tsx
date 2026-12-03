@@ -538,12 +538,12 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
                   <h4 className="font-display font-extrabold text-sm sm:text-base tracking-tight text-white">
                     Discipline Fuel Reels
                   </h4>
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300 bg-amber-950/70 border border-amber-800/80 px-2 py-0.2 rounded-full">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300 bg-amber-950/70 border border-amber-800/80 px-2 py-0.5 rounded-full">
                     Shorts
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 truncate mt-0.5">
-                  Swipe 47 full-screen mindset & discipline reels
+                  Swipe {MOTIVATIONAL_REELS.length} full-screen mindset &amp; discipline reels
                 </p>
               </div>
             </div>
