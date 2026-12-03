@@ -104,8 +104,8 @@ export function parseReleaseNotes(rawNotes: string, version?: string): ParsedRel
   };
 }
 
-export const CURRENT_APP_VERSION = '1.0.21';
-export const CURRENT_APP_VERSION_CODE = 21;
+export const CURRENT_APP_VERSION = '1.0.22';
+export const CURRENT_APP_VERSION_CODE = 22;
 export const CURRENT_BUILD_COMMIT =
   (import.meta.env?.VITE_COMMIT_SHA as string) || '1ea0fa4'; // Injected build commit SHA
 export const GITHUB_REPO = 'kumardevanshu7/Habits-Seen-Mob';

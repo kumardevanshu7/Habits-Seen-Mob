@@ -1,8 +1,8 @@
 {
-  "versionCode": 21,
-  "versionName": "1.0.21",
+  "versionCode": 22,
+  "versionName": "1.0.22",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Store-level COMPLETED/locked guards on logMissedHabit and skipHabit, direct miss heart recovery inside logHabit, plus full verification across all Batch 1-4 fixes.",
+  "notes": "Just Tracking calendar numeric/timer counts now display as crisp top-right notification badges over uniform day circles.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-03T10:45:00.000Z"
+  "updatedAt": "2026-12-03T11:05:00.000Z"
 }

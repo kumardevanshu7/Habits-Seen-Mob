@@ -47,6 +47,12 @@ interface JustTrackingMonthCardProps {
 
 const WEEKDAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
+function formatBadgeNumeric(val: number): string {
+  if (val >= 10000) return `${Math.round(val / 1000)}k`;
+  if (val >= 1000) return `${Number((val / 1000).toFixed(1))}k`;
+  return `${val}`;
+}
+
 /** Interactive monthly calendar card for a Just Tracking habit. */
 export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
   habit,
@@ -57,7 +63,9 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
   isFirst,
   isLast,
 }) => {
-  const { categories, logs, logHabit } = useAppStore();
+  const categories = useAppStore((s) => s.categories);
+  const logs = useAppStore((s) => s.logs);
+  const logHabit = useAppStore((s) => s.logHabit);
   const todayKey = useTodayKey();
   const todayDate = useMemo(() => parseISO(todayKey), [todayKey]);
 
@@ -344,8 +352,8 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
             </button>
           </div>
 
-          {/* FULL MONTH INTERACTIVE DATE GRID (S M T W T F S CIRCULAR PILLS) */}
-          <div className="grid grid-cols-7 gap-y-2 gap-x-1 text-center">
+          {/* FULL MONTH INTERACTIVE DATE GRID (S M T W T F S CIRCULAR PILLS + NOTIFICATION BADGE) */}
+          <div className="grid grid-cols-7 gap-y-2.5 gap-x-1 pt-0.5 text-center">
             {WEEKDAY_HEADERS.map((weekday, idx) => (
               <div
                 key={`${weekday}-${idx}`}
@@ -372,12 +380,17 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
               const isToday = dKey === todayKey;
               const isFuture = dKey > todayKey;
 
-              const cellValueLabel =
+              const rawValueLabel =
                 habit.type === 'NUMERIC' && typeof dayLog?.valueNumeric === 'number'
                   ? `${dayLog.valueNumeric}`
                   : habit.type === 'TIMER' && typeof dayLog?.valueTimerSeconds === 'number'
                   ? formatCompactTimerValue(dayLog.valueTimerSeconds)
                   : null;
+
+              const cellBadgeLabel =
+                habit.type === 'NUMERIC' && typeof dayLog?.valueNumeric === 'number'
+                  ? formatBadgeNumeric(dayLog.valueNumeric)
+                  : rawValueLabel;
 
               return (
                 <button
@@ -385,11 +398,11 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
                   type="button"
                   onClick={() => handleLogDate(dKey)}
                   aria-label={`${format(day, 'd MMMM yyyy')}${
-                    cellValueLabel ? ` (${cellValueLabel})` : isCompleted ? ' completed' : ''
+                    rawValueLabel ? ` (${rawValueLabel})` : isCompleted ? ' completed' : ''
                   }`}
                   title={`${format(day, 'EEE, dd MMM yyyy')}: ${
-                    cellValueLabel
-                      ? `${cellValueLabel}${numericUnit ? ` ${numericUnit}` : ''} · Tap to edit`
+                    rawValueLabel
+                      ? `${rawValueLabel}${numericUnit ? ` ${numericUnit}` : ''} · Tap to edit`
                       : isCompleted
                       ? 'Completed ✓'
                       : isFuture
@@ -397,8 +410,7 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
                       : 'Tap to log'
                   }`}
                   className={clsx(
-                    'w-10 mx-auto rounded-2xl flex flex-col items-center justify-center transition-all select-none relative cursor-pointer',
-                    cellValueLabel ? 'h-11 py-0.5' : 'h-9 sm:h-10',
+                    'w-9 h-9 sm:w-10 sm:h-10 mx-auto rounded-full flex items-center justify-center text-sm transition-all select-none relative cursor-pointer overflow-visible',
                     isCompleted
                       ? clsx(
                           'bg-emerald-500 text-white font-bold shadow-xs hover:bg-emerald-600',
@@ -417,17 +429,15 @@ export const JustTrackingMonthCard: React.FC<JustTrackingMonthCardProps> = ({
                     isEditDatesMode && !isFuture && 'ring-1 ring-purple-400/70'
                   )}
                 >
-                  <span className={clsx('leading-none', cellValueLabel ? 'text-xs' : 'text-sm')}>
-                    {format(day, 'd')}
-                  </span>
-                  {cellValueLabel && (
+                  <span className="leading-none">{format(day, 'd')}</span>
+                  {cellBadgeLabel && (
                     <span
                       className={clsx(
-                        'text-[9px] font-mono font-extrabold leading-none mt-0.5 truncate max-w-[36px]',
-                        isCompleted ? 'text-white/95' : 'text-amber-900'
+                        'absolute -top-1.5 -right-1.5 z-10 min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-mono font-extrabold leading-none flex items-center justify-center ring-2 ring-white shadow-xs pointer-events-none tabular-nums max-w-[44px] truncate',
+                        isCompleted ? 'bg-violet-600 text-white' : 'bg-amber-500 text-white'
                       )}
                     >
-                      {cellValueLabel}
+                      {cellBadgeLabel}
                     </span>
                   )}
                 </button>
