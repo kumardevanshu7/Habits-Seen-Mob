@@ -5,6 +5,7 @@ import { CATEGORY_ICONS } from '../../constants/iconsAndColors';
 import { boostVibrancy, getContrastIconColor } from '../../utils/colorUtils';
 import { getTodayKey } from '../../utils/dateMath';
 import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { CreateChallengeModal } from './CreateChallengeModal';
 import { ChallengeDetailsModal } from './ChallengeDetailsModal';
 import { SecurityModal } from '../security/SecurityModal';
@@ -69,9 +70,25 @@ export const ChallengesView: React.FC = () => {
   const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
   const [inspectedChallenge, setInspectedChallenge] = useState<Challenge | null>(null);
   const [challengeToDelete, setChallengeToDelete] = useState<Challenge | null>(null);
+  const [pendingFailConfirm, setPendingFailConfirm] = useState<{ challenge: Challenge; dateKey: string } | null>(null);
+  const [pendingCompleteConfirm, setPendingCompleteConfirm] = useState<{ challenge: Challenge; dateKey: string } | null>(null);
+  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [penaltyToast, setPenaltyToast] = useState<string | null>(null);
   const [calendarDate, setCalendarDate] = useState(() => new Date());
   const autoEnforcedRef = useRef<Set<string>>(new Set());
+  const penaltyToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (penaltyToastTimerRef.current) clearTimeout(penaltyToastTimerRef.current);
+    };
+  }, []);
+
+  const showPenaltyToast = (msg: string) => {
+    setPenaltyToast(msg);
+    if (penaltyToastTimerRef.current) clearTimeout(penaltyToastTimerRef.current);
+    penaltyToastTimerRef.current = setTimeout(() => setPenaltyToast(null), 6000);
+  };
 
   const activeDateKey = getTodayKey();
 
@@ -98,8 +115,8 @@ export const ChallengesView: React.FC = () => {
           penaltyEnforcedThisCycle = true;
           failChallengeDay(c.id, dKey)
             .then(() => {
-              setPenaltyToast(
-                `⚠️ Rule 2 Auto-Enforced on "${c.name}" (${dKey}): Missed day detected — 90% Health & 50 XP deducted!`
+              showPenaltyToast(
+                `⚠️ Rule 2 Auto-Enforced on "${c.name}" (${dKey}): Missed day detected — 90% Health & ${GAME_RULES.CHALLENGE_FAIL_XP_PENALTY} XP deducted!`
               );
             })
             .catch((err) => {
@@ -198,19 +215,48 @@ export const ChallengesView: React.FC = () => {
     await logChallengeDay(challenge.id, dateKey, nextIds, false);
   };
 
-  const handleTriggerFailPenalty = async (challenge: Challenge, dateKey: string) => {
-    const currentHearts = user?.gamification?.hearts ?? 5;
-    const lost = Number((currentHearts * 0.9).toFixed(2));
-    const confirmed = window.confirm(
-      `⚠️ Hardcore Penalty Warning:\n\nAre you sure you want to mark Missed for "${challenge.name}" on ${dateKey}?\n\nThis will immediately deduct 90% of your current Health (-${lost} ❤️) and deduct 50 XP.\n\nThis action cannot be undone.`
-    );
-    if (!confirmed) return;
+  const getIntegerFailDeduction = (hearts: number) => {
+    const safeHearts = Math.max(0, Math.round(hearts));
+    const deducted =
+      safeHearts <= 1
+        ? safeHearts
+        : Math.min(
+            safeHearts - 1,
+            Math.max(1, Math.floor(safeHearts * (GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT / 100)))
+          );
+    return { currentHearts: safeHearts, deducted, remaining: Math.max(0, safeHearts - deducted) };
+  };
 
-    await failChallengeDay(challenge.id, dateKey);
-    setPenaltyToast(
-      `⚠️ Rule 2 Enforced on "${challenge.name}": -90% Health (-${lost} ❤️) & -50 XP deducted! Zero excuses.`
-    );
-    setTimeout(() => setPenaltyToast(null), 6000);
+  const handleTriggerFailPenalty = (challenge: Challenge, dateKey: string) => {
+    setPendingFailConfirm({ challenge, dateKey });
+  };
+
+  const executeConfirmFailPenalty = async () => {
+    if (!pendingFailConfirm || isActionSubmitting) return;
+    const { challenge, dateKey } = pendingFailConfirm;
+    const { deducted } = getIntegerFailDeduction(user?.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS);
+    setIsActionSubmitting(true);
+    try {
+      await failChallengeDay(challenge.id, dateKey);
+      setPendingFailConfirm(null);
+      showPenaltyToast(
+        `⚠️ Rule 2 Enforced on "${challenge.name}": -${deducted} ❤️ & -${GAME_RULES.CHALLENGE_FAIL_XP_PENALTY} XP deducted!`
+      );
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const executeConfirmCompleteDay = async () => {
+    if (!pendingCompleteConfirm || isActionSubmitting) return;
+    const { challenge, dateKey } = pendingCompleteConfirm;
+    setIsActionSubmitting(true);
+    try {
+      await logChallengeDay(challenge.id, dateKey, undefined, true);
+      setPendingCompleteConfirm(null);
+    } finally {
+      setIsActionSubmitting(false);
+    }
   };
 
   return (
@@ -912,10 +958,8 @@ export const ChallengesView: React.FC = () => {
                         type="button"
                         onClick={async () => {
                           if (hasSubTasks && todayCompletedTaskIds.length < c.tasks.length) {
-                            const confirmed = window.confirm(
-                              `All ${c.tasks.length} tasks are mandatory. Check off all remaining tasks and complete today?`
-                            );
-                            if (!confirmed) return;
+                            setPendingCompleteConfirm({ challenge: c, dateKey: activeDateKey });
+                            return;
                           }
                           await logChallengeDay(c.id, activeDateKey, undefined, true);
                         }}
@@ -966,6 +1010,101 @@ export const ChallengesView: React.FC = () => {
           setEditingChallenge(chl);
         }}
       />
+
+      {/* IN-APP CONFIRMATION FOR HARDCORE CHALLENGE MISS PENALTY */}
+      <Modal
+        isOpen={Boolean(pendingFailConfirm)}
+        onClose={() => {
+          if (!isActionSubmitting) setPendingFailConfirm(null);
+        }}
+        title="Hardcore Challenge Penalty"
+        isBusy={isActionSubmitting}
+        maxWidth="sm"
+      >
+        {pendingFailConfirm && (() => {
+          const { currentHearts, deducted, remaining } = getIntegerFailDeduction(
+            user?.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS
+          );
+          return (
+            <div className="space-y-4">
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-900 space-y-1.5">
+                <p className="font-bold flex items-center gap-1.5 text-red-700">
+                  <AlertTriangle size={15} className="shrink-0" />
+                  <span>Mark Missed for &ldquo;{pendingFailConfirm.challenge.name}&rdquo;?</span>
+                </p>
+                <p>
+                  Date: <strong>{pendingFailConfirm.dateKey}</strong>. Deducts{' '}
+                  <strong>-{deducted} ❤️</strong> ({currentHearts} → {remaining}) and{' '}
+                  <strong>-{GAME_RULES.CHALLENGE_FAIL_XP_PENALTY} XP</strong>.
+                </p>
+                {remaining === 0 && (
+                  <p className="font-bold text-red-700">
+                    Warning: Hearts will reach 0 and trigger Sudden Death Reset!
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isActionSubmitting}
+                  onClick={() => setPendingFailConfirm(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={isActionSubmitting}
+                  onClick={() => void executeConfirmFailPenalty()}
+                  className="bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {isActionSubmitting ? 'Applying...' : 'Confirm Miss Penalty'}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* IN-APP CONFIRMATION FOR COMPLETING ALL MANDATORY CHALLENGE TASKS */}
+      <Modal
+        isOpen={Boolean(pendingCompleteConfirm)}
+        onClose={() => {
+          if (!isActionSubmitting) setPendingCompleteConfirm(null);
+        }}
+        title="Complete Mandatory Tasks"
+        isBusy={isActionSubmitting}
+        maxWidth="sm"
+      >
+        {pendingCompleteConfirm && (
+          <div className="space-y-4">
+            <p className="text-xs sm:text-sm text-charcoal leading-relaxed">
+              All <strong>{pendingCompleteConfirm.challenge.tasks.length} tasks</strong> in{' '}
+              <strong>&ldquo;{pendingCompleteConfirm.challenge.name}&rdquo;</strong> are mandatory.
+              Check off all remaining tasks and complete today?
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isActionSubmitting}
+                onClick={() => setPendingCompleteConfirm(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isActionSubmitting}
+                onClick={() => void executeConfirmCompleteDay()}
+              >
+                {isActionSubmitting ? 'Completing...' : 'Complete All & Finish Day'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* SECURITY MODAL FOR DELETING A CHALLENGE */}
       <SecurityModal
