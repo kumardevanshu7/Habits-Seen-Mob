@@ -4,10 +4,11 @@ import { useAppStore } from '../../stores/useAppStore';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { CustomSelect, SelectOption } from '../ui/CustomSelect';
-import { ShieldCheck, Sparkles, Award, ArrowRight, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Sparkles, Award, ArrowRight, ArrowLeft, AlertTriangle } from 'lucide-react';
 import { UserProfile } from '../../types/habit';
 import { GAME_RULES } from '../../constants/gamification';
 import { getTodayKey } from '../../utils/dateMath';
+import { parseISO, isValid } from 'date-fns';
 
 const GENDER_OPTIONS: SelectOption<UserProfile['gender']>[] = [
   { value: 'male', label: 'Male' },
@@ -28,16 +29,19 @@ export const OnboardingModal: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState(currentUser?.displayName || '');
-  const [age, setAge] = useState<string>('24');
+  const [age, setAge] = useState<string>('');
   const [relationStatus, setRelationStatus] = useState<UserProfile['relationStatus']>('prefer_not_to_say');
   const [gender, setGender] = useState<UserProfile['gender']>('other');
   const [startingPointDate, setStartingPointDate] = useState<string>(
     () => getTodayKey()
   );
+  const [consentChecked, setConsentChecked] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [nameError, setNameError] = useState('');
   const [ageError, setAgeError] = useState('');
+  const [dateError, setDateError] = useState('');
+  const [consentError, setConsentError] = useState('');
   const [submitError, setSubmitError] = useState('');
 
   // Prefill display name when currentUser becomes available
@@ -80,6 +84,28 @@ export const OnboardingModal: React.FC = () => {
       setAgeError('');
     }
 
+    const today = getTodayKey();
+    const parsedStart = startingPointDate ? parseISO(startingPointDate) : null;
+    if (
+      !startingPointDate ||
+      !parsedStart ||
+      !isValid(parsedStart) ||
+      startingPointDate < '2000-01-01' ||
+      startingPointDate > today
+    ) {
+      setDateError(`Please select a valid date between 2000-01-01 and ${today}`);
+      hasError = true;
+    } else {
+      setDateError('');
+    }
+
+    if (!consentChecked) {
+      setConsentError('Please confirm consent to continue.');
+      hasError = true;
+    } else {
+      setConsentError('');
+    }
+
     if (hasError) return;
 
     setStep(2);
@@ -93,13 +119,18 @@ export const OnboardingModal: React.FC = () => {
   };
 
   const handleFinishOnboarding = async () => {
+    const parsedAge = parseInt(age, 10);
+    if (!Number.isFinite(parsedAge) || parsedAge < 13 || parsedAge > 120) {
+      setStep(1);
+      setAgeError('Please enter a valid age between 13 and 120');
+      return;
+    }
     setLoading(true);
     setSubmitError('');
     try {
-      const parsedAge = parseInt(age, 10);
       await completeOnboarding({
         name: name.trim(),
-        age: Number.isFinite(parsedAge) ? parsedAge : 24,
+        age: parsedAge,
         relationStatus,
         gender,
         startingPointDate,
@@ -121,6 +152,9 @@ export const OnboardingModal: React.FC = () => {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Account Onboarding"
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-ink/75 backdrop-blur-md animate-in fade-in overflow-y-auto"
       data-lenis-prevent
     >
@@ -157,6 +191,7 @@ export const OnboardingModal: React.FC = () => {
                 <Input
                   label="Your Age"
                   type="number"
+                  placeholder="Enter age (13-120)"
                   min={13}
                   max={120}
                   value={age}
@@ -188,12 +223,15 @@ export const OnboardingModal: React.FC = () => {
                 <Input
                   label="Official Starting Point Anchor Date"
                   type="date"
+                  min="2000-01-01"
                   max={getTodayKey()}
                   value={startingPointDate}
+                  error={dateError}
                   onChange={(e) => {
                     const picked = e.target.value;
                     const today = getTodayKey();
                     setStartingPointDate(picked > today ? today : picked);
+                    if (dateError) setDateError('');
                   }}
                   required
                 />
@@ -209,9 +247,25 @@ export const OnboardingModal: React.FC = () => {
                 </div>
               </div>
 
-              <p className="text-[11px] text-stone text-center pt-1">
-                By continuing, you agree to our Terms and consent to personalized discipline scoring.
-              </p>
+              <div className="space-y-1 pt-1">
+                <label className="flex items-start gap-2.5 text-xs text-charcoal cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={consentChecked}
+                    onChange={(e) => {
+                      setConsentChecked(e.target.checked);
+                      if (consentError) setConsentError('');
+                    }}
+                    className="mt-0.5 w-4 h-4 accent-primary rounded cursor-pointer shrink-0"
+                  />
+                  <span>
+                    I consent to saving my profile details &amp; permanent Starting Date for HabitSeen scoring.
+                  </span>
+                </label>
+                {consentError && (
+                  <p className="text-[11px] text-red-600 font-semibold ml-6">{consentError}</p>
+                )}
+              </div>
 
               <div className="pt-2">
                 <Button type="submit" variant="primary" className="w-full text-base">
@@ -265,15 +319,27 @@ export const OnboardingModal: React.FC = () => {
               </div>
             </div>
 
-            <Button
-              onClick={handleFinishOnboarding}
-              variant="primary"
-              size="lg"
-              disabled={loading}
-              className="w-full"
-            >
-              {loading ? 'Saving Profile...' : 'Enter Dashboard'} <ArrowRight size={18} className="ml-2" />
-            </Button>
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={loading}
+                onClick={() => setStep(1)}
+                className="shrink-0 gap-1"
+              >
+                <ArrowLeft size={16} /> Back
+              </Button>
+              <Button
+                onClick={handleFinishOnboarding}
+                variant="primary"
+                size="lg"
+                disabled={loading}
+                className="flex-1"
+              >
+                {loading ? 'Saving Profile...' : 'Enter Dashboard'} <ArrowRight size={18} className="ml-2" />
+              </Button>
+            </div>
           </div>
         )}
       </div>

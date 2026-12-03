@@ -23,7 +23,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
   habit,
   dateKey,
 }) => {
-  const { logMissedHabit, logHabit, logs } = useAppStore();
+  const { logMissedHabit, unlockHabitLog, logs } = useAppStore();
 
   const todayKey = useTodayKey();
   const isPastDate = dateKey < todayKey;
@@ -37,7 +37,9 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
   const usedExcuses = getUsedExcusesInMonth(habit.id, monthKey, logs);
   const maxExcuses = MISS_PENALTIES.GENUINE_REASON.maxPerMonth;
   const excusesRemaining = Math.max(0, maxExcuses - usedExcuses);
-  const isCapReached = excusesRemaining <= 0 && existingLog?.missedReasonType !== 'GENUINE_REASON';
+  const alreadyExcusedThisDay =
+    existingLog?.missedReasonType === 'GENUINE_REASON' || existingLog?.status === 'EXCUSED';
+  const isCapReached = excusesRemaining <= 0 && !alreadyExcusedThisDay;
 
   const [selectedReason, setSelectedReason] = useState<MissedReasonType>(() => {
     if (existingLog?.missedReasonType) return existingLog.missedReasonType;
@@ -68,7 +70,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
       }
       setError('');
     }
-  }, [isOpen, logKey]);
+  }, [isOpen, logKey, existingLog, isCapReached]);
 
   const handleUnlockAndReset = async () => {
     if (isDateLocked) {
@@ -77,12 +79,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
     }
     setIsSubmitting(true);
     try {
-      await logHabit(habit.id, dateKey, {
-        valueYesNo: false,
-        valueNumeric: 0,
-        valueTimerSeconds: 0,
-        allowUnlock: true,
-      });
+      await unlockHabitLog(habit.id, dateKey);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to unlock habit');
@@ -100,13 +97,15 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
       return;
     }
 
+    const cleanedReason = reasonText.trim();
     if (selectedReason === 'GENUINE_REASON') {
       if (isCapReached) {
         setError(`Monthly excuse cap reached (${maxExcuses} of ${maxExcuses} used). Please choose another option.`);
         return;
       }
-      if (reasonText.trim().length < 5) {
-        setError('Please write at least 5 characters explaining your reason to preserve streak.');
+      const uniqueChars = new Set(cleanedReason.toLowerCase().replace(/\s+/g, '')).size;
+      if (cleanedReason.length < 8 || uniqueChars < 3) {
+        setError('Please enter a brief real reason (at least 8 characters) to preserve your streak.');
         return;
       }
     }
@@ -117,7 +116,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
         habit.id,
         dateKey,
         selectedReason,
-        reasonText.trim()
+        cleanedReason
       );
 
       if (selectedReason === 'GENUINE_REASON') {
@@ -143,6 +142,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      isBusy={isSubmitting}
       title={`Log Missed — ${habit.name}`}
       subtitle="Honesty builds genuine discipline. Choose what happened today."
       maxWidth="md"
@@ -151,6 +151,15 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
             {error}
+          </div>
+        )}
+
+        {!isDateLocked && existingLog?.status === 'COMPLETED' && (
+          <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl flex items-center gap-2 font-medium">
+            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+            <span>
+              This habit is currently marked Completed. Recording a miss will revert its earned XP ({existingLog.xpEarned || 0} XP).
+            </span>
           </div>
         )}
 
@@ -218,10 +227,10 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
               </p>
               <div className="flex items-center gap-3 text-[11px] font-semibold text-blue-600 mt-2">
                 <span className="flex items-center gap-1">
-                  <Zap size={12} /> {MISS_PENALTIES.GENUINE_REASON.xpPenalty} XP Penalty (Preserved)
+                  <Zap size={12} /> 0 XP Penalty (Preserved)
                 </span>
                 <span className="flex items-center gap-1">
-                  <Heart size={12} className="fill-blue-500" /> {MISS_PENALTIES.GENUINE_REASON.heartsLost} Hearts Lost
+                  <Heart size={12} className="fill-blue-500" /> 0 Hearts Lost
                 </span>
               </div>
             </div>
@@ -266,7 +275,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
                   <Zap size={12} /> -{MISS_PENALTIES.FORGOT_ACCIDENTAL.xpPenalty} XP Penalty
                 </span>
                 <span className="flex items-center gap-1 text-red-600">
-                  <Heart size={12} className="fill-red-500" /> -{MISS_PENALTIES.FORGOT_ACCIDENTAL.heartsLost} Heart Lost
+                  <Heart size={12} className="fill-red-500" /> -{MISS_PENALTIES.FORGOT_ACCIDENTAL.heartsLost} {MISS_PENALTIES.FORGOT_ACCIDENTAL.heartsLost === 1 ? 'Heart' : 'Hearts'} Lost
                 </span>
               </div>
             </div>
@@ -311,7 +320,7 @@ export const LogMissedModal: React.FC<LogMissedModalProps> = ({
                   <Zap size={12} /> -{MISS_PENALTIES.INTENTIONAL_MISS.xpPenalty} XP Penalty
                 </span>
                 <span className="flex items-center gap-1 text-red-600">
-                  <Heart size={12} className="fill-red-500" /> -{MISS_PENALTIES.INTENTIONAL_MISS.heartsLost} Heart Lost
+                  <Heart size={12} className="fill-red-500" /> -{MISS_PENALTIES.INTENTIONAL_MISS.heartsLost} {MISS_PENALTIES.INTENTIONAL_MISS.heartsLost === 1 ? 'Heart' : 'Hearts'} Lost
                 </span>
               </div>
             </div>

@@ -125,6 +125,22 @@ export const clearUserSecurityInDb = async (userId: string) => {
   });
 };
 
+export const migrateSecurityAnswerInDb = async (
+  userId: string,
+  question: string,
+  answerHash: string,
+  salt: string
+) => {
+  const ref = doc(db, 'users', userId);
+  await updateDoc(ref, {
+    'security.question': question,
+    'security.answerHash': answerHash,
+    'security.salt': salt,
+    'security.answer': deleteField(),
+    updatedAt: new Date().toISOString(),
+  });
+};
+
 // 2. Categories Sync
 export const subscribeCategories = (
   userId: string,

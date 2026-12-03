@@ -1,37 +1,24 @@
-import React, { useState } from 'react';
-import { Home, Calendar, BarChart2, Plus, User, ShieldAlert, Sparkles, Flame } from 'lucide-react';
+import React from 'react';
+import { Home, Calendar, BarChart2, Plus, ShieldAlert, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
-import { ProfileModal } from '../profile/ProfileModal';
 
 interface BottomNavProps {
   activeTab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
   onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics') => void;
   onOpenCreateHabit: () => void;
-  onOpenProfile?: () => void;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
   onOpenCreateHabit,
-  onOpenProfile,
 }) => {
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-
-  const handleOpenProfile = () => {
-    if (onOpenProfile) {
-      onOpenProfile();
-    } else {
-      setIsProfileModalOpen(true);
-    }
-  };
-
   return (
-    <>
-      <nav
-        aria-label="Mobile Navigation"
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#111115] text-white rounded-2xl px-3 py-2 flex items-center gap-1.5 shadow-2xl border border-white/10 safe-bottom"
-      >
+    <nav
+      aria-label="Mobile Navigation"
+      style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+      className="fixed left-1/2 -translate-x-1/2 z-50 bg-[#111115] text-white rounded-2xl px-3 py-2 flex items-center gap-1.5 shadow-2xl border border-white/10"
+    >
         {/* 1. Habits (Home) */}
         <button
           type="button"
@@ -130,15 +117,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         >
           <Plus size={20} strokeWidth={2.5} />
         </button>
-      </nav>
-
-      {/* Profile Modal Fallback */}
-      {!onOpenProfile && (
-        <ProfileModal
-          isOpen={isProfileModalOpen}
-          onClose={() => setIsProfileModalOpen(false)}
-        />
-      )}
-    </>
+    </nav>
   );
 };

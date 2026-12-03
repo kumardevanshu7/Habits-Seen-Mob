@@ -52,7 +52,8 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
     loggedSeconds,
     60
   );
-  const sliderStep = sliderMax <= 120 ? 5 : sliderMax <= 1200 ? 15 : 60;
+  const sliderStep =
+    sliderMax <= 120 ? 5 : sliderMax <= 1200 ? 15 : sliderMax <= 7200 ? 60 : 300;
 
   const [displaySeconds, setDisplaySeconds] = useState(loggedSeconds);
   const [isSliding, setIsSliding] = useState(false);
@@ -61,12 +62,29 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
   const [editSecs, setEditSecs] = useState('00');
   const [needTargetHint, setNeedTargetHint] = useState(false);
   const minsInputRef = useRef<HTMLInputElement | null>(null);
+  const latestSecondsRef = useRef(displaySeconds);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  latestSecondsRef.current = displaySeconds;
 
   useEffect(() => {
     if (!isSliding && !isEditingTime) {
       setDisplaySeconds(loggedSeconds);
+      latestSecondsRef.current = loggedSeconds;
     }
   }, [loggedSeconds, isSliding, isEditingTime]);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
+
+  const triggerHint = () => {
+    setNeedTargetHint(true);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setNeedTargetHint(false), 2500);
+  };
 
   useEffect(() => {
     if (isEditingTime && minsInputRef.current) {
@@ -85,12 +103,11 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       onLockedAttempt();
       return;
     }
-    const next = displaySeconds + mins * 60;
+    const next = Math.min(86400, latestSecondsRef.current + mins * 60);
+    latestSecondsRef.current = next;
     setDisplaySeconds(next);
     setNeedTargetHint(false);
-    if (operator !== 'LESS_THAN') {
-      onCommitSeconds(next);
-    }
+    onCommitSeconds(next);
   };
 
   const handleResetUnsaved = (e: React.MouseEvent) => {
@@ -99,9 +116,14 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       onLockedAttempt();
       return;
     }
+    if (isCompleted && minCompletedFloor > 0) {
+      onLockedAttempt();
+      return;
+    }
+    latestSecondsRef.current = 0;
     setDisplaySeconds(0);
     setNeedTargetHint(false);
-    if (hasLogged && loggedSeconds > 0 && !isCompleted) {
+    if (hasLogged && loggedSeconds > 0) {
       onCommitSeconds(0);
     }
   };
@@ -112,21 +134,24 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       return;
     }
     const clamped = Math.max(minCompletedFloor, Math.floor(rawVal));
+    latestSecondsRef.current = clamped;
     setIsSliding(true);
     setNeedTargetHint(false);
     setDisplaySeconds(clamped);
   };
 
   const handleSliderCommit = () => {
+    if (!isSliding && displaySeconds === loggedSeconds) return;
     setIsSliding(false);
     if (isLocked) return;
-    if (displaySeconds < minCompletedFloor) {
+    const targetVal = latestSecondsRef.current;
+    if (targetVal < minCompletedFloor) {
       onLockedAttempt();
       setDisplaySeconds(loggedSeconds);
       return;
     }
-    if (operator !== 'LESS_THAN' && displaySeconds !== loggedSeconds) {
-      onCommitSeconds(displaySeconds);
+    if (targetVal !== loggedSeconds) {
+      onCommitSeconds(targetVal);
     }
   };
 
@@ -145,19 +170,18 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
 
   const handleApplyManualEdit = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
-    const m = Math.max(0, parseInt(editMins, 10) || 0);
+    const m = Math.max(0, Math.min(1440, parseInt(editMins, 10) || 0));
     const s = Math.max(0, Math.min(59, parseInt(editSecs, 10) || 0));
-    const total = m * 60 + s;
+    const total = Math.min(86400, m * 60 + s);
     setIsEditingTime(false);
     if (isCompleted && total < minCompletedFloor) {
       onLockedAttempt();
       return;
     }
+    latestSecondsRef.current = total;
     setDisplaySeconds(total);
     setNeedTargetHint(false);
-    if (operator !== 'LESS_THAN') {
-      onCommitSeconds(total);
-    }
+    onCommitSeconds(total);
   };
 
   const handleDoneCheck = (e: React.MouseEvent) => {
@@ -166,25 +190,23 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
       onLockedAttempt();
       return;
     }
-    if (operator === 'AT_LEAST' && displaySeconds < targetSeconds) {
-      setNeedTargetHint(true);
-      setTimeout(() => setNeedTargetHint(false), 2500);
+    const current = latestSecondsRef.current;
+    if (operator === 'AT_LEAST' && current < targetSeconds) {
+      triggerHint();
       return;
     }
-    if (operator === 'ANY_VALUE' && displaySeconds <= 0) {
-      setNeedTargetHint(true);
-      setTimeout(() => setNeedTargetHint(false), 2500);
+    if (operator === 'ANY_VALUE' && current <= 0) {
+      triggerHint();
       return;
     }
-    if (operator === 'LESS_THAN' && displaySeconds >= targetSeconds) {
-      setNeedTargetHint(true);
-      setTimeout(() => setNeedTargetHint(false), 2500);
+    if (operator === 'LESS_THAN' && current >= targetSeconds) {
+      triggerHint();
       return;
     }
     if (onLockDay) {
-      onLockDay(displaySeconds);
+      onLockDay(current);
     } else {
-      onCommitSeconds(displaySeconds);
+      onCommitSeconds(current);
     }
   };
 
@@ -234,6 +256,15 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
             <div className="text-[9px] font-mono text-zinc-500 truncate">
               {targetClockLabel}
             </div>
+            {needTargetHint && (
+              <div className="text-[9px] font-semibold text-amber-700 leading-tight mt-0.5">
+                {operator === 'LESS_THAN'
+                  ? `< ${formatTimerClock(targetSeconds)}`
+                  : operator === 'ANY_VALUE'
+                  ? 'Set > 0s'
+                  : `Min ${formatTimerClock(targetSeconds)}`}
+              </div>
+            )}
           </button>
 
           <button
@@ -268,9 +299,8 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
               step={sliderStep}
               value={Math.min(sliderMax, Math.max(minCompletedFloor, displaySeconds))}
               onChange={(e) => handleSliderChange(Number(e.target.value))}
-              onMouseUp={handleSliderCommit}
-              onTouchEnd={handleSliderCommit}
               onPointerUp={handleSliderCommit}
+              onPointerCancel={handleSliderCommit}
               onKeyUp={handleSliderCommit}
               className="w-full h-1.5 accent-indigo-600 cursor-pointer bg-zinc-200 rounded-lg"
             />
@@ -284,7 +314,10 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
     <div className={clsx(containerClasses, 'space-y-2.5')} onClick={stopCardGesture}>
       <div className="flex items-center justify-between gap-2">
         {isEditingTime ? (
-          <div className="flex items-center gap-1.5 flex-1">
+          <div
+            className="flex items-center gap-1.5 flex-1 select-text"
+            onContextMenu={(e) => e.stopPropagation()}
+          >
             <input
               ref={minsInputRef}
               type="text"
@@ -296,7 +329,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                 if (e.key === 'Enter') handleApplyManualEdit();
                 if (e.key === 'Escape') setIsEditingTime(false);
               }}
-              className="w-12 text-center font-mono text-sm font-extrabold text-ink bg-white border border-indigo-300 rounded-lg py-1 focus:outline-none"
+              className="w-12 text-center font-mono text-sm font-extrabold text-ink bg-white border border-indigo-300 rounded-lg py-1 focus:outline-none select-text"
               placeholder="MM"
             />
             <span className="font-mono font-bold text-zinc-500">:</span>
@@ -310,7 +343,7 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
                 if (e.key === 'Enter') handleApplyManualEdit();
                 if (e.key === 'Escape') setIsEditingTime(false);
               }}
-              className="w-11 text-center font-mono text-sm font-extrabold text-ink bg-white border border-indigo-300 rounded-lg py-1 focus:outline-none"
+              className="w-11 text-center font-mono text-sm font-extrabold text-ink bg-white border border-indigo-300 rounded-lg py-1 focus:outline-none select-text"
               placeholder="SS"
             />
             <button
@@ -426,24 +459,22 @@ export const TimerTrackerControl: React.FC<TimerTrackerControlProps> = ({
             step={sliderStep}
             value={Math.min(sliderMax, Math.max(minCompletedFloor, displaySeconds))}
             onChange={(e) => handleSliderChange(Number(e.target.value))}
-            onMouseUp={handleSliderCommit}
-            onTouchEnd={handleSliderCommit}
             onPointerUp={handleSliderCommit}
+            onPointerCancel={handleSliderCommit}
             onKeyUp={handleSliderCommit}
             className="w-full h-2 accent-indigo-600 cursor-pointer bg-white/90 rounded-lg border border-zinc-200/70"
           />
           <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 px-0.5">
             <span>{formatTimerClock(minCompletedFloor)}</span>
-            {operator !== 'ANY_VALUE' && targetSeconds > minCompletedFloor && (
+            {operator === 'AT_LEAST' && targetSeconds > minCompletedFloor && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  latestSecondsRef.current = targetSeconds;
                   setDisplaySeconds(targetSeconds);
                   setNeedTargetHint(false);
-                  if (operator !== 'LESS_THAN') {
-                    onCommitSeconds(targetSeconds);
-                  }
+                  onCommitSeconds(targetSeconds);
                 }}
                 className="font-bold text-indigo-600 hover:underline cursor-pointer"
               >

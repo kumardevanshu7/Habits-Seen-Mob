@@ -56,16 +56,20 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [inputText, setInputText] = useState(String(value));
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const latestValRef = useRef<number>(isLessThanMode ? draftVal : value);
+  const skipBlurRef = useRef<boolean>(false);
+
+  latestValRef.current = isLessThanMode ? draftVal : value;
 
   useEffect(() => {
     setDraftVal(value);
-    if (!isEditing) {
-      setInputText(String(value));
-    }
-  }, [value, isEditing]);
+    latestValRef.current = value;
+    setInputText(String(value));
+  }, [value]);
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
+      skipBlurRef.current = false;
       inputRef.current.focus();
       inputRef.current.select();
     }
@@ -80,12 +84,13 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
       onLockedAttempt();
       return;
     }
-    const base = isLessThanMode ? draftVal : value;
-    const next = Math.max(0, Math.round((base + delta) * 100) / 100);
+    const base = latestValRef.current;
+    const next = Math.min(1_000_000, Math.max(0, Math.round((base + delta) * 100) / 100));
     if (isCompleted && next < minCompletedFloor) {
       onLockedAttempt();
       return;
     }
+    latestValRef.current = next;
     setDraftVal(next);
     if (!isLessThanMode) {
       onCommitValue(next);
@@ -102,18 +107,38 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
     setIsEditing(true);
   };
 
+  const handleCancelInlineEdit = () => {
+    skipBlurRef.current = true;
+    setIsEditing(false);
+    setInputText(String(activeDisplayValue));
+  };
+
   const handleSubmitInlineEdit = (e?: React.FormEvent | React.MouseEvent | React.FocusEvent) => {
     e?.stopPropagation();
-    const parsed = Number(inputText);
-    const next = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : activeDisplayValue;
+    if (skipBlurRef.current) {
+      skipBlurRef.current = false;
+      return;
+    }
+    const trimmed = inputText.trim();
+    if (!trimmed) {
+      setIsEditing(false);
+      setInputText(String(activeDisplayValue));
+      return;
+    }
+    const parsed = Number(trimmed);
+    const next =
+      Number.isFinite(parsed) && parsed >= 0
+        ? Math.min(1_000_000, Math.round(parsed * 100) / 100)
+        : activeDisplayValue;
     setIsEditing(false);
     if (isCompleted && next < minCompletedFloor) {
       onLockedAttempt();
       setInputText(String(activeDisplayValue));
       return;
     }
+    latestValRef.current = next;
     setDraftVal(next);
-    if (!isLessThanMode || next !== value) {
+    if (!isLessThanMode && next !== value) {
       onCommitValue(next);
     }
   };
@@ -153,20 +178,24 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
           </button>
 
           {isEditing ? (
-            <div className="flex items-center gap-1 min-w-0 flex-1 justify-center">
+            <div
+              className="flex items-center gap-1 min-w-0 flex-1 justify-center select-text"
+              onContextMenu={(e) => e.stopPropagation()}
+            >
               <input
                 ref={inputRef}
                 type="number"
                 inputMode="decimal"
                 min={0}
+                max={1000000}
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => setInputText(e.target.value.replace(/[eE+-]/g, ''))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSubmitInlineEdit();
-                  if (e.key === 'Escape') setIsEditing(false);
+                  if (e.key === 'Escape') handleCancelInlineEdit();
                 }}
                 onBlur={handleSubmitInlineEdit}
-                className="w-12 text-center font-mono text-xs font-extrabold text-ink bg-white border border-sky-400 rounded-lg py-0.5 px-1 focus:outline-none"
+                className="w-12 text-center font-mono text-xs font-extrabold text-ink bg-white border border-sky-400 rounded-lg py-0.5 px-1 focus:outline-none select-text"
               />
             </div>
           ) : (
@@ -190,7 +219,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
             </button>
           )}
 
-          {isLessThanMode && !isCompleted ? (
+          {isLessThanMode && !isLocked ? (
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
@@ -208,7 +237,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
                     onLockedAttempt();
                     return;
                   }
-                  onCommitValue(draftVal);
+                  onCommitValue(latestValRef.current);
                 }}
                 className="px-2 h-7 rounded-xl bg-zinc-900 text-white text-[10px] font-bold hover:bg-zinc-800 active:scale-95"
               >
@@ -273,19 +302,23 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
 
         {/* Interactive Center Counter / Direct Edit */}
         {isEditing ? (
-          <div className="flex items-center gap-1.5 flex-1 justify-center">
+          <div
+            className="flex items-center gap-1.5 flex-1 justify-center select-text"
+            onContextMenu={(e) => e.stopPropagation()}
+          >
             <input
               ref={inputRef}
               type="number"
               inputMode="decimal"
               min={0}
+              max={1000000}
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
+              onChange={(e) => setInputText(e.target.value.replace(/[eE+-]/g, ''))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSubmitInlineEdit();
-                if (e.key === 'Escape') setIsEditing(false);
+                if (e.key === 'Escape') handleCancelInlineEdit();
               }}
-              className="w-24 text-center font-mono text-base font-extrabold text-ink bg-white border-2 border-sky-400 rounded-xl py-1.5 px-2 focus:outline-none shadow-2xs"
+              className="w-24 text-center font-mono text-base font-extrabold text-ink bg-white border-2 border-sky-400 rounded-xl py-1.5 px-2 focus:outline-none shadow-2xs select-text"
             />
             <button
               type="button"
@@ -340,7 +373,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
 
         {/* Plus Stepper + Optional Log (for LESS_THAN) */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {isLessThanMode && !isCompleted ? (
+          {isLessThanMode && !isLocked ? (
             <>
               <button
                 type="button"
@@ -358,7 +391,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
                     onLockedAttempt();
                     return;
                   }
-                  onCommitValue(draftVal);
+                  onCommitValue(latestValRef.current);
                 }}
                 className="h-10 px-3.5 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 active:scale-95 shadow-xs transition-all"
               >
@@ -388,7 +421,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
       </div>
 
       {/* Clean Done & Lock action after hitting goal */}
-      {canExceedTarget && isCompleted && !isLocked && onLockDay && (
+      {(canExceedTarget || isLessThanMode) && isCompleted && !isLocked && onLockDay && (
         <div className="flex justify-end pt-1">
           <button
             type="button"

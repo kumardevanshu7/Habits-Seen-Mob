@@ -149,6 +149,7 @@ interface AppState {
     }>
   ) => Promise<number>;
   clearJustTrackingDateLog: (habitId: string, dateKey: string) => Promise<void>;
+  unlockHabitLog: (habitId: string, dateKey: string) => Promise<void>;
   skipHabit: (habitId: string, dateKey: string, notes?: string) => Promise<void>;
   logMissedHabit: (
     habitId: string,
@@ -419,11 +420,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
           })
         );
         if (profile.startingPointDate) {
-          localStorage.setItem('habitseen_starting_point_date', profile.startingPointDate);
+          localStorage.setItem(`habitseen_starting_point_${uid}`, profile.startingPointDate);
         }
       } else if (profile && !profile.isOnboarded) {
+        const uid = get().currentUser?.uid || '';
         localStorage.removeItem('hs_boot_cache_v1');
         localStorage.removeItem('habitseen_starting_point_date');
+        if (uid) localStorage.removeItem(`habitseen_starting_point_${uid}`);
         if (profile.lastFactoryResetAt) {
           const appliedAt = localStorage.getItem('hs_applied_factory_reset_at') || '';
           if (appliedAt !== profile.lastFactoryResetAt) {
@@ -1063,6 +1066,86 @@ export const useAppStore = create<AppState>()((set, get) => ({
     await saveLogToDb(state.currentUser.uid, logKey, newLog);
     await updateHabitInDb(state.currentUser.uid, updatedHabit);
     if (updatedUser) {
+      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    }
+  },
+
+  unlockHabitLog: async (habitId, dateKey) => {
+    const state = get();
+    const habit = state.habits.find((h) => h.id === habitId);
+    if (!habit || !state.currentUser) return;
+
+    const todayKey = getTodayKey();
+    if (dateKey > todayKey || (dateKey < todayKey && habit.frequency?.type !== 'JUST_TRACKING')) {
+      throw new Error('Locked dates cannot be unlocked.');
+    }
+
+    const logKey = `${habitId}_${dateKey}`;
+    const existingLog = state.logs[logKey];
+    if (!existingLog) return;
+
+    // Reverse XP & direct hearts lost from this missed/excused/completed log cleanly
+    const revertedXpDelta = -(existingLog.xpEarned || 0);
+    const revertedHeartsDelta = existingLog.missedReasonType
+      ? MISS_PENALTIES[existingLog.missedReasonType]?.heartsLost || 0
+      : 0;
+
+    const remainingLogs = { ...state.logs };
+    delete remainingLogs[logKey];
+
+    const updatedHabit = buildHabitWithRecomputedStats(habit, remainingLogs);
+
+    const currentPerfectDays = state.user?.gamification?.perfectDaysCompleted || [];
+    const currentHearts = state.user?.gamification?.hearts ?? 5;
+    const maxHearts = state.user?.gamification?.maxHearts ?? 5;
+    const pd = state.user
+      ? checkPerfectDayTransition(
+          state.habits,
+          remainingLogs,
+          dateKey,
+          currentPerfectDays,
+          currentHearts,
+          maxHearts
+        )
+      : { extraBonusXp: 0, bonusHeartHealed: 0, updatedPerfectDays: currentPerfectDays };
+
+    let updatedUser = state.user;
+    if (state.user) {
+      const totalXpDelta = revertedXpDelta + pd.extraBonusXp;
+      const newTotalXp = Math.max(0, (state.user.gamification?.totalXp || 0) + totalXpDelta);
+      const lvlInfo = levelFromXp(newTotalXp);
+      const newMaxHearts = calculateMaxHearts(newTotalXp);
+      const newHearts = Math.max(
+        0,
+        Math.min(newMaxHearts, currentHearts + revertedHeartsDelta + pd.bonusHeartHealed)
+      );
+      updatedUser = {
+        ...state.user,
+        gamification: {
+          ...state.user.gamification,
+          totalXp: newTotalXp,
+          level: lvlInfo.level,
+          levelTitle: lvlInfo.title,
+          hearts: newHearts,
+          maxHearts: newMaxHearts,
+          perfectDaysCompleted: pd.updatedPerfectDays,
+        },
+      };
+    }
+
+    set((s) => {
+      const nextLogs = { ...s.logs };
+      delete nextLogs[logKey];
+      return {
+        logs: nextLogs,
+        habits: s.habits.map((h) => (h.id === habitId ? updatedHabit : h)),
+        ...(updatedUser ? { user: updatedUser } : {}),
+      };
+    });
+
+    await deleteLogFromDb(state.currentUser.uid, logKey);
+    await updateHabitInDb(state.currentUser.uid, updatedHabit);
+    if (updatedUser && updatedUser !== state.user) {
       await saveUserProfileToDb(state.currentUser.uid, updatedUser);
     }
   },
@@ -2462,10 +2545,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   resetStore: () => {
+    const prevUid = get().currentUser?.uid || '';
     collectionMetaMap.clear();
     try {
       localStorage.removeItem('hs_boot_cache_v1');
       localStorage.removeItem('habitseen_starting_point_date');
+      if (prevUid) localStorage.removeItem(`habitseen_starting_point_${prevUid}`);
     } catch {}
     set({
       currentUser: null,

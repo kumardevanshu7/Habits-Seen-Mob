@@ -5,14 +5,8 @@ import { APP_CONFIG } from '../../constants/appConfig';
 import { BrandLegalTab } from '../brand/BrandLegalModal';
 import {
   Trophy,
-  Flame,
-  Award,
-  Zap,
-  Heart,
-  ShieldAlert,
   ChevronRight,
   Sparkles,
-  CheckCircle2,
 } from 'lucide-react';
 
 interface DashboardFooterProps {
@@ -24,7 +18,11 @@ export const DashboardFooter: React.FC<DashboardFooterProps> = ({
   onOpenAchievements,
   onOpenBrandLegal,
 }) => {
-  const { habits, logs, user, habitBreaks, categories } = useAppStore();
+  const habits = useAppStore((s) => s.habits);
+  const logs = useAppStore((s) => s.logs);
+  const user = useAppStore((s) => s.user);
+  const habitBreaks = useAppStore((s) => s.habitBreaks);
+  const categories = useAppStore((s) => s.categories);
 
   const { unlockedCount, totalCount, percentageUnlocked } = useMemo(() => {
     return computeUserAchievements({ habits, logs, user, habitBreaks, categories });

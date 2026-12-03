@@ -1,25 +1,25 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import {
-  STARTING_POINT_CONFIG,
   getDaysSinceStartingPoint,
   getDailyAnimeQuoteIndex,
   ANIME_CONSISTENCY_QUOTES,
 } from '../../constants/startingPoint';
+import { getTodayKey } from '../../utils/dateMath';
 import { format, parseISO, isValid } from 'date-fns';
 import { Compass, Flame, Sparkles, ChevronDown, ChevronUp, Quote } from 'lucide-react';
-import clsx from 'clsx';
 
 export const StartingPointBanner: React.FC = () => {
-  const { user } = useAppStore();
+  const user = useAppStore((s) => s.user);
   const [isExpanded, setIsExpanded] = useState(true);
   const [quoteIndex, setQuoteIndex] = useState(() => getDailyAnimeQuoteIndex());
 
-  const anchorDateStr = user?.startingPointDate || STARTING_POINT_CONFIG.dateStr;
+  const todayFallback = getTodayKey();
+  const anchorDateStr = user?.startingPointDate || todayFallback;
   const daysCount = getDaysSinceStartingPoint(anchorDateStr);
   const currentQuote = ANIME_CONSISTENCY_QUOTES[quoteIndex] || ANIME_CONSISTENCY_QUOTES[0];
 
-  let displayDate = STARTING_POINT_CONFIG.displayDate;
+  let displayDate = format(parseISO(todayFallback), 'do MMMM, yyyy');
   try {
     const parsed = parseISO(anchorDateStr);
     if (isValid(parsed)) {

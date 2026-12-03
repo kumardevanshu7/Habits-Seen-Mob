@@ -48,10 +48,16 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   isFirst,
   isLast,
 }) => {
-  const { categories, logs, logHabit, user } = useAppStore();
+  const categories = useAppStore((s) => s.categories);
+  const logs = useAppStore((s) => s.logs);
+  const logHabit = useAppStore((s) => s.logHabit);
+  const user = useAppStore((s) => s.user);
   const [isEditSecurityOpen, setIsEditSecurityOpen] = useState(false);
 
-  const category = categories.find((c) => c.id === habit.categoryId);
+  const category = useMemo(
+    () => categories.find((c) => c.id === habit.categoryId),
+    [categories, habit.categoryId]
+  );
   const CategoryIcon =
     CATEGORY_ICONS.find((i) => i.id === category?.icon)?.icon || CATEGORY_ICONS[0].icon;
 
@@ -61,33 +67,59 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   const todayKey = useTodayKey();
   const isFutureDate = dateKey > todayKey;
+  const isPastDate = dateKey < todayKey;
+  const isJustTracking = habit.frequency?.type === 'JUST_TRACKING';
   const isManualLocked = Boolean(dayLog?.isManualLocked);
-  const isDateLocked = isFutureDate;
+  const isDateLocked = isFutureDate || (isPastDate && !isJustTracking);
 
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const lockedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNotice = (msg: string, duration = 3000) => {
+    setLockedNotice(msg);
+    if (lockedNoticeTimerRef.current) clearTimeout(lockedNoticeTimerRef.current);
+    lockedNoticeTimerRef.current = setTimeout(() => setLockedNotice(null), duration);
+  };
 
   const showLockedNotice = () => {
-    setLockedNotice(`🔒 Future date (${dateKey}) cannot be marked in advance.`);
-    setTimeout(() => setLockedNotice(null), 3500);
+    showNotice(
+      isFutureDate
+        ? `🔒 Future date (${dateKey}) cannot be marked in advance.`
+        : `🔒 Past date (${dateKey}) locked at midnight.`,
+      3500
+    );
   };
 
   const showCompletedLockedNotice = (customMsg?: string) => {
-    setLockedNotice(customMsg || `🔒 Completed task is locked — cannot be unchecked!`);
-    setTimeout(() => setLockedNotice(null), 3000);
+    showNotice(customMsg || `🔒 Completed task is locked — cannot be unchecked!`, 3000);
   };
 
-  const streakInfo = computeHabitStreaks(habit, logs);
+  const streakInfo = useMemo(() => computeHabitStreaks(habit, logs), [habit, logs]);
   const currentStreak = streakInfo.currentStreak;
 
   // Options Menu State
   const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
 
-  // Touch-hold (450ms) Detection
+  // Touch-hold (450ms) Detection — ignore interactive children (buttons, inputs, textareas)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLongPressRef = useRef(false);
 
-  const handlePressStart = () => {
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      if (lockedNoticeTimerRef.current) clearTimeout(lockedNoticeTimerRef.current);
+    };
+  }, []);
+
+  const isInteractiveTarget = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement)) return false;
+    return Boolean(target.closest('button, input, textarea, select, [data-no-longpress]'));
+  };
+
+  const handlePressStart = (e: React.TouchEvent | React.MouseEvent) => {
+    if (isInteractiveTarget(e.target)) return;
     isLongPressRef.current = false;
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = setTimeout(() => {
       isLongPressRef.current = true;
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -122,13 +154,17 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const numericUnit = habit.config.numeric?.unit || '';
   const numericOperator = habit.config.numeric?.operator || 'AT_LEAST';
   const canModifyNumericAfterComplete =
-    numericOperator === 'AT_LEAST' || numericOperator === 'ANY_VALUE';
+    numericOperator === 'AT_LEAST' ||
+    numericOperator === 'ANY_VALUE' ||
+    numericOperator === 'LESS_THAN';
 
   // State for Timer Logging
   const targetSeconds = habit.config.timer?.targetSeconds || 1500;
   const timerOperator = habit.config.timer?.operator || 'AT_LEAST';
   const canModifyTimerAfterComplete =
-    timerOperator === 'AT_LEAST' || timerOperator === 'ANY_VALUE';
+    timerOperator === 'AT_LEAST' ||
+    timerOperator === 'ANY_VALUE' ||
+    timerOperator === 'LESS_THAN';
   const [currentTimerSecs, setCurrentTimerSecs] = useState<number>(dayLog?.valueTimerSeconds ?? 0);
 
   const isNumericLocked =
@@ -166,25 +202,35 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     }
   };
 
-  const handleLockDay = (finalTimerSeconds?: number) => {
+  const handleLockDay = async (finalTimerSeconds?: number) => {
     if (isDateLocked || isManualLocked) {
       handleLockedAttempt();
       return;
     }
-    if (habit.type === 'TIMER' && typeof finalTimerSeconds === 'number') {
-      const cleanSecs = Math.max(0, Math.floor(finalTimerSeconds));
-      setCurrentTimerSecs(cleanSecs);
-      if (!isCompleted) {
-        confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+    const prevTimerSecs = dayLog?.valueTimerSeconds ?? 0;
+    try {
+      if (habit.type === 'TIMER' && typeof finalTimerSeconds === 'number') {
+        const cleanSecs = Math.max(0, Math.floor(finalTimerSeconds));
+        setCurrentTimerSecs(cleanSecs);
+        await logHabit(habit.id, dateKey, {
+          valueTimerSeconds: cleanSecs,
+          lockDay: true,
+          allowUnlock: timerOperator === 'LESS_THAN',
+        });
+        if (!isCompleted) {
+          confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+        }
+      } else {
+        await logHabit(habit.id, dateKey, { lockDay: true });
       }
-      logHabit(habit.id, dateKey, { valueTimerSeconds: cleanSecs, lockDay: true });
-    } else {
-      logHabit(habit.id, dateKey, { lockDay: true });
+      showCompletedLockedNotice('🔒 Done & locked for today!');
+    } catch {
+      if (habit.type === 'TIMER') setCurrentTimerSecs(prevTimerSecs);
+      showNotice('⚠️ Could not save log. Please retry.');
     }
-    showCompletedLockedNotice('🔒 Done & locked for today!');
   };
 
-  const handleCommitNumeric = (nextValue: number) => {
+  const handleCommitNumeric = async (nextValue: number) => {
     if (isDateLocked || isManualLocked) {
       handleLockedAttempt();
       return;
@@ -204,19 +250,28 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         return;
       }
     }
+    const prevVal = dayLog?.valueNumeric ?? 0;
     setCurrentNum(cleanVal);
 
-    const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
-      ...dayLog,
-      valueNumeric: cleanVal,
-    });
-    if (willComplete && !isCompleted) {
-      confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+    try {
+      await logHabit(habit.id, dateKey, {
+        valueNumeric: cleanVal,
+        ...(numericOperator === 'LESS_THAN' ? { allowUnlock: true } : {}),
+      });
+      const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
+        ...dayLog,
+        valueNumeric: cleanVal,
+      });
+      if (willComplete && !isCompleted) {
+        confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+      }
+    } catch {
+      setCurrentNum(prevVal);
+      showNotice('⚠️ Could not save count. Please retry.');
     }
-    logHabit(habit.id, dateKey, { valueNumeric: cleanVal });
   };
 
-  const handleCommitTimer = (nextSeconds: number) => {
+  const handleCommitTimer = async (nextSeconds: number) => {
     if (isDateLocked || isManualLocked) {
       handleLockedAttempt();
       return;
@@ -236,20 +291,29 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         return;
       }
     }
+    const prevSecs = dayLog?.valueTimerSeconds ?? 0;
     setCurrentTimerSecs(cleanSecs);
 
-    const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
-      ...dayLog,
-      valueTimerSeconds: cleanSecs,
-    });
-    if (willComplete && !isCompleted) {
-      confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+    try {
+      await logHabit(habit.id, dateKey, {
+        valueTimerSeconds: cleanSecs,
+        ...(timerOperator === 'LESS_THAN' ? { allowUnlock: true } : {}),
+      });
+      const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
+        ...dayLog,
+        valueTimerSeconds: cleanSecs,
+      });
+      if (willComplete && !isCompleted) {
+        confetti({ particleCount: 50, spread: 65, origin: { y: 0.7 } });
+      }
+    } catch {
+      setCurrentTimerSecs(prevSecs);
+      showNotice('⚠️ Could not save timer. Please retry.');
     }
-    logHabit(habit.id, dateKey, { valueTimerSeconds: cleanSecs });
   };
 
   // YES / NO TOGGLE
-  const handleToggleYesNo = () => {
+  const handleToggleYesNo = async () => {
     if (isDateLocked) {
       showLockedNotice();
       return;
@@ -258,8 +322,12 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       showCompletedLockedNotice();
       return;
     }
-    confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } });
-    logHabit(habit.id, dateKey, { valueYesNo: true });
+    try {
+      await logHabit(habit.id, dateKey, { valueYesNo: true });
+      confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } });
+    } catch {
+      showNotice('⚠️ Could not save check-in. Please retry.');
+    }
   };
 
   // PAIR HABIT SLOT DATA & TOGGLE
@@ -270,7 +338,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     return (dayLog?.valuePairCompletedSlotIds || []).filter((id) => valid.has(id));
   }, [dayLog?.valuePairCompletedSlotIds, allPairSlotIds]);
 
-  const handleTogglePairSlot = (slotId: string) => {
+  const handleTogglePairSlot = async (slotId: string) => {
     if (isDateLocked) {
       showLockedNotice();
       return;
@@ -280,18 +348,25 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       return;
     }
 
-    const exists = completedPairSlots.includes(slotId);
+    const latestLog = useAppStore.getState().logs[logKey];
+    const valid = new Set(allPairSlotIds);
+    const currentSlots = (latestLog?.valuePairCompletedSlotIds || []).filter((id) => valid.has(id));
+    const exists = currentSlots.includes(slotId);
     const nextSlots = exists
-      ? completedPairSlots.filter((id) => id !== slotId)
-      : [...completedPairSlots, slotId];
+      ? currentSlots.filter((id) => id !== slotId)
+      : [...currentSlots, slotId];
 
     const willCompleteAll =
       allPairSlotIds.length > 0 && allPairSlotIds.every((id) => nextSlots.includes(id));
 
-    if (willCompleteAll) {
-      confetti({ particleCount: 55, spread: 70, origin: { y: 0.7 } });
+    try {
+      await logHabit(habit.id, dateKey, { valuePairCompletedSlotIds: nextSlots });
+      if (willCompleteAll) {
+        confetti({ particleCount: 55, spread: 70, origin: { y: 0.7 } });
+      }
+    } catch {
+      showNotice('⚠️ Could not save pair slot. Please retry.');
     }
-    logHabit(habit.id, dateKey, { valuePairCompletedSlotIds: nextSlots });
   };
 
   // MULTI-PART / CHECKLIST ITEM DATA & TOGGLE
@@ -301,7 +376,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
     return (dayLog?.valueChecklistCompletedItemIds || []).filter((id) => valid.has(id));
   }, [dayLog?.valueChecklistCompletedItemIds, checklistItems]);
 
-  const handleToggleChecklistItem = (itemId: string) => {
+  const handleToggleChecklistItem = async (itemId: string) => {
     if (isDateLocked) {
       showLockedNotice();
       return;
@@ -311,20 +386,27 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       return;
     }
 
-    const exists = completedChecklistIds.includes(itemId);
+    const latestLog = useAppStore.getState().logs[logKey];
+    const valid = new Set(checklistItems.map((it) => it.id));
+    const currentIds = (latestLog?.valueChecklistCompletedItemIds || []).filter((id) => valid.has(id));
+    const exists = currentIds.includes(itemId);
     const nextIds = exists
-      ? completedChecklistIds.filter((id) => id !== itemId)
-      : [...completedChecklistIds, itemId];
+      ? currentIds.filter((id) => id !== itemId)
+      : [...currentIds, itemId];
 
     const { isSuccess: willComplete } = evaluateHabitSuccess(habit, {
-      ...dayLog,
+      ...latestLog,
       valueChecklistCompletedItemIds: nextIds,
     });
 
-    if (willComplete) {
-      confetti({ particleCount: 55, spread: 70, origin: { y: 0.7 } });
+    try {
+      await logHabit(habit.id, dateKey, { valueChecklistCompletedItemIds: nextIds });
+      if (willComplete) {
+        confetti({ particleCount: 55, spread: 70, origin: { y: 0.7 } });
+      }
+    } catch {
+      showNotice('⚠️ Could not save item. Please retry.');
     }
-    logHabit(habit.id, dateKey, { valueChecklistCompletedItemIds: nextIds });
   };
 
   const multiBadgeLabel =
@@ -374,7 +456,15 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   return (
     <>
       <div
+        role="button"
+        tabIndex={0}
         onClick={handleCardClick}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onOpenDetails(habit);
+          }
+        }}
         onTouchStart={handlePressStart}
         onTouchEnd={handlePressEnd}
         onTouchMove={handlePressEnd}
@@ -382,6 +472,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         onMouseUp={handlePressEnd}
         onMouseLeave={handlePressEnd}
         onContextMenu={(e) => {
+          if (isInteractiveTarget(e.target)) return;
           e.preventDefault();
           setIsOptionsMenuOpen(true);
         }}
@@ -482,6 +573,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     pairs={pairList}
                     completedSlotIds={completedPairSlots}
                     onToggleSlot={handleTogglePairSlot}
+                    readOnly={isDateLocked || isCompleted}
                     compact
                   />
                 </div>
@@ -494,6 +586,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     completedItemIds={completedChecklistIds}
                     onToggleItem={handleToggleChecklistItem}
                     showStarBadges={habit.config.checklist?.successCondition === 'STARRED_ONLY'}
+                    readOnly={isDateLocked || isCompleted}
                     compact
                   />
                 </div>
@@ -543,7 +636,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     'h-full rounded-full transition-all duration-500',
                     isCompleted ? 'bg-emerald-500' : progressPercent > 50 ? 'bg-[#cbbafd]' : 'bg-amber-300'
                   )}
-                  style={{ width: `${Math.max(5, progressPercent)}%` }}
+                  style={{ width: `${progressPercent > 0 ? Math.max(5, progressPercent) : 0}%` }}
                 />
               </div>
 
@@ -551,7 +644,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               <div className="flex items-center justify-between gap-1.5 pt-0.5">
                 <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-bold shrink-0">
                   <Flame size={11} className="text-amber-500 fill-amber-500" />
-                  <span>{currentStreak > 0 ? `${currentStreak}d` : 'Day 1'}</span>
+                  <span>{currentStreak > 0 ? `${currentStreak}d` : '0d'}</span>
                 </div>
 
                 {habit.type === 'PAIR' || habit.type === 'CHECKLIST' ? (
@@ -760,6 +853,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   pairs={pairList}
                   completedSlotIds={completedPairSlots}
                   onToggleSlot={handleTogglePairSlot}
+                  readOnly={isDateLocked || isCompleted}
                 />
               </div>
             )}
@@ -772,6 +866,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   completedItemIds={completedChecklistIds}
                   onToggleItem={handleToggleChecklistItem}
                   showStarBadges={habit.config.checklist?.successCondition === 'STARRED_ONLY'}
+                  readOnly={isDateLocked || isCompleted}
                 />
               </div>
             )}
@@ -818,7 +913,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                   'h-full rounded-full transition-all duration-500',
                   isCompleted ? 'bg-emerald-500' : progressPercent > 50 ? 'bg-[#cbbafd]' : 'bg-amber-300'
                 )}
-                style={{ width: `${Math.max(5, progressPercent)}%` }}
+                style={{ width: `${progressPercent > 0 ? Math.max(5, progressPercent) : 0}%` }}
               />
             </div>
 
@@ -827,7 +922,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               {/* Dynamic Streak Badge (Replaced dummy avatars) */}
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-xs font-bold shrink-0">
                 <Flame size={13} className="text-amber-500 fill-amber-500" />
-                <span>{currentStreak > 0 ? `${currentStreak}d Streak` : 'Day 1'}</span>
+                <span>{currentStreak > 0 ? `${currentStreak}d Streak` : '0d Streak'}</span>
               </div>
 
               {/* Right side: Date + Action */}
@@ -927,7 +1022,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
       <HabitActionsModal
         habit={habit}
-        subtitle={currentStreak > 0 ? `${currentStreak}d Streak` : 'Day 1'}
+        subtitle={currentStreak > 0 ? `${currentStreak}d Streak` : '0d Streak'}
         isOpen={isOptionsMenuOpen}
         onClose={() => setIsOptionsMenuOpen(false)}
         onOpenDetails={onOpenDetails}

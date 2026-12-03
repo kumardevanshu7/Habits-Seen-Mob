@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { Button } from '../ui/Button';
-import { logOut } from '../../services/firebase';
-import { Plus, Bell, Search, Heart, Zap, ArrowDownCircle, User as UserIcon, Play } from 'lucide-react';
-import clsx from 'clsx';
+import { Plus, BookOpen, BarChart2, Heart, Zap, ArrowDownCircle, User as UserIcon, Play } from 'lucide-react';
 import { PointsSystemModal } from './PointsSystemModal';
 import { ProfileModal } from '../profile/ProfileModal';
-import { GAME_RULES } from '../../constants/gamification';
-import { isChallengeActive } from '../../utils/challengeState';
+import { MOTIVATIONAL_REELS } from '../../utils/motivationalReels';
 import { useUpdateStore } from '../../stores/useUpdateStore';
 
 interface NavbarProps {
@@ -19,16 +16,22 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  activeTab,
   onSelectTab,
   onOpenCreateHabit,
   onOpenProfile,
   onOpenReels,
 }) => {
-  const { user, currentUser, challenges } = useAppStore();
-  const { updateInfo, verifiedApkInfo, checkUpdates, openUpdateDialog } = useUpdateStore();
+  const user = useAppStore((s) => s.user);
+  const currentUser = useAppStore((s) => s.currentUser);
+  const profileLoading = useAppStore((s) => s.profileLoading);
+  const updateInfo = useUpdateStore((s) => s.updateInfo);
+  const verifiedApkInfo = useUpdateStore((s) => s.verifiedApkInfo);
+  const isCheckingUpdates = useUpdateStore((s) => s.updateStatus === 'checking');
+  const checkUpdates = useUpdateStore((s) => s.checkUpdates);
+  const openUpdateDialog = useUpdateStore((s) => s.openUpdateDialog);
   const [isPointsInfoOpen, setIsPointsInfoOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const reelsCount = MOTIVATIONAL_REELS.length;
 
   const handleOpenProfile = () => {
     if (onOpenProfile) {
@@ -84,32 +87,39 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {userName}
               </h2>
               <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-charcoal whitespace-nowrap">
-                <span className="flex items-center gap-1 font-semibold text-rose-500">
-                  <Heart size={12} className="fill-rose-500" /> {hearts}/{maxHearts}
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1 font-semibold text-amber-600">
-                  <Zap size={12} className="fill-amber-500" /> {totalXp} XP
-                </span>
+                {profileLoading && !user ? (
+                  <span className="h-3.5 w-24 rounded-full bg-zinc-200 animate-pulse inline-block" />
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1 font-semibold text-rose-500">
+                      <Heart size={12} className="fill-rose-500" /> {hearts}/{maxHearts}
+                    </span>
+                    <span>•</span>
+                    <span className="flex items-center gap-1 font-semibold text-amber-600">
+                      <Zap size={12} className="fill-amber-500" /> {totalXp} XP
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </button>
 
           {/* RIGHT: ACTION BUTTONS */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {/* Motivational Reels (47 Videos) Button */}
-            {onOpenReels && (
+            {/* Motivational Reels Button */}
+            {onOpenReels && reelsCount > 0 && (
               <button
                 type="button"
                 onClick={onOpenReels}
                 className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-tr from-rose-500 via-primary to-amber-500 p-[1.5px] shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer group"
-                title="Watch Motivational Reels (47 Videos)"
+                title={`Watch Motivational Reels (${reelsCount} Videos)`}
+                aria-label={`Watch Motivational Reels (${reelsCount} Videos)`}
               >
                 <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-primary group-hover:bg-rose-50 transition-colors">
                   <Play size={14} className="fill-primary translate-x-0.5" />
                 </div>
                 <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white font-mono text-[9px] font-black shadow-xs animate-pulse">
-                  47
+                  {reelsCount}
                 </span>
               </button>
             )}
@@ -117,6 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Live App Updater Trigger */}
             <button
               type="button"
+              disabled={isCheckingUpdates}
               onClick={() => {
                 if (verifiedApkInfo || updateInfo?.hasUpdate) {
                   openUpdateDialog();
@@ -124,12 +135,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                   void checkUpdates(true);
                 }
               }}
-              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
-              title="Check App Updates (Live)"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95 disabled:opacity-60"
+              title="Check App Updates"
+              aria-label="Check App Updates"
             >
               <ArrowDownCircle
                 size={18}
-                className={updateInfo?.hasUpdate || verifiedApkInfo ? 'text-emerald-600' : undefined}
+                className={
+                  isCheckingUpdates
+                    ? 'animate-pulse text-primary'
+                    : updateInfo?.hasUpdate || verifiedApkInfo
+                    ? 'text-emerald-600'
+                    : undefined
+                }
               />
               {(updateInfo?.hasUpdate || verifiedApkInfo) && (
                 <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
@@ -142,18 +160,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setIsPointsInfoOpen(true)}
               className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
               title="Points & Rules Guide"
+              aria-label="Points & Rules Guide"
             >
-              <Bell size={17} />
+              <BookOpen size={17} />
             </button>
 
-            {/* Search / Analytics */}
+            {/* Analytics */}
             <button
               type="button"
               onClick={() => onSelectTab('analytics')}
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white flex items-center justify-center text-zinc-700 hover:bg-zinc-100 shadow-2xs border border-hairline transition-all active:scale-95"
-              title="Analytics"
+              title="Analytics Overview"
+              aria-label="Analytics Overview"
             >
-              <Search size={17} />
+              <BarChart2 size={17} />
             </button>
 
             {/* Desktop Add Button */}

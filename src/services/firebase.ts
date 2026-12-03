@@ -7,6 +7,9 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  EmailAuthProvider,
   signInAnonymously,
   signOut,
   onAuthStateChanged,
@@ -155,6 +158,40 @@ export const signInAsGuest = async () => {
 
 export const logOut = async () => {
   return await signOut(auth);
+};
+
+/** Re-authenticates the active non-guest user via Password or Google so forgotten security questions can be recovered. */
+export const reauthenticateCurrentUser = async (password?: string): Promise<void> => {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in account found.');
+  if (user.isAnonymous) {
+    throw new Error('Guest sessions do not have an email/Google login to re-authenticate.');
+  }
+
+  const providerIds = user.providerData.map((p) => p.providerId);
+  if (providerIds.includes('password')) {
+    if (!user.email) throw new Error('Account email is missing.');
+    if (!password) throw new Error('Enter your account login password to verify your identity.');
+    const cred = EmailAuthProvider.credential(user.email, password);
+    await reauthenticateWithCredential(user, cred);
+    return;
+  }
+
+  if (providerIds.includes('google.com')) {
+    if (Capacitor.isNativePlatform()) {
+      await initNativeGoogleAuth();
+      const googleUser = await GoogleAuth.signIn();
+      const idToken = googleUser?.authentication?.idToken || (googleUser as any)?.idToken;
+      if (!idToken) throw new Error('Google re-authentication failed: no ID token returned.');
+      const cred = GoogleAuthProvider.credential(idToken);
+      await reauthenticateWithCredential(user, cred);
+      return;
+    }
+    await reauthenticateWithPopup(user, googleProvider);
+    return;
+  }
+
+  throw new Error('Unsupported sign-in provider for re-authentication.');
 };
 
 /** Wait up to timeoutMs for all local Firestore writes to be acknowledged by Firebase Cloud. */

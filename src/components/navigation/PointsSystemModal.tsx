@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import clsx from 'clsx';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { useAppStore } from '../../stores/useAppStore';
-import { Heart, Zap, ShieldAlert, Clock, Sparkles, Trophy, CheckCircle2, ShieldCheck, Skull, RefreshCw } from 'lucide-react';
+import { Heart, Zap, ShieldAlert, Sparkles, Trophy, CheckCircle2, ShieldCheck, Skull, RefreshCw } from 'lucide-react';
 import {
   XP_LOSS_PER_HEART,
   MIDNIGHT_MISSED_HABIT_XP_PENALTY,
@@ -20,10 +20,42 @@ export const PointsSystemModal: React.FC<PointsSystemModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { recalculateGamificationAudit } = useAppStore();
+  const recalculateGamificationAudit = useAppStore((s) => s.recalculateGamificationAudit);
   const [isAuditing, setIsAuditing] = useState(false);
   const [auditSuccess, setAuditSuccess] = useState(false);
+  const [confirmAudit, setConfirmAudit] = useState(false);
+  const [auditError, setAuditError] = useState('');
+  const auditTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const maxMonthlyExcuses = MISS_PENALTIES.GENUINE_REASON.maxPerMonth;
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmAudit(false);
+      setAuditError('');
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (auditTimerRef.current) clearTimeout(auditTimerRef.current);
+    };
+  }, []);
+
+  const handleRunAudit = async () => {
+    setIsAuditing(true);
+    setAuditError('');
+    try {
+      await recalculateGamificationAudit();
+      setAuditSuccess(true);
+      setConfirmAudit(false);
+      if (auditTimerRef.current) clearTimeout(auditTimerRef.current);
+      auditTimerRef.current = setTimeout(() => setAuditSuccess(false), 2500);
+    } catch (err: any) {
+      setAuditError(err?.message || 'Audit sync failed. Please check your connection.');
+    } finally {
+      setIsAuditing(false);
+    }
+  };
 
   return (
     <Modal
@@ -138,10 +170,10 @@ export const PointsSystemModal: React.FC<PointsSystemModalProps> = ({
           </div>
           <div>
             <h4 className="font-bold text-sm text-ink flex items-center gap-1.5">
-              6. What Happens at 0 Hearts? ⚡
+              6. Sudden Death Reset (0 Hearts) ⚡
             </h4>
             <p className="text-xs text-charcoal mt-0.5 leading-relaxed">
-              If all hearts are lost, your profile enters <strong>Zero Vitality</strong>. A 10-second revival ceremony can restore 1 Heart with a -{GAME_RULES.SOFT_RESET_XP_PENALTY} XP penalty to continue your journey!
+              If all hearts hit <strong>0</strong>, Sudden Death Reset clears active habits, challenges &amp; resets XP to 0 (saving a record in your Sudden Death History), then revives you with fresh <strong>{GAME_RULES.STARTING_HEARTS}/{GAME_RULES.STARTING_HEARTS} Hearts</strong>!
             </p>
           </div>
         </div>
@@ -170,34 +202,53 @@ export const PointsSystemModal: React.FC<PointsSystemModalProps> = ({
         </div>
 
         {/* RECALCULATE & AUDIT POINTS */}
-        <div className="p-3.5 bg-surface-bone rounded-2xl border border-hairline flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h5 className="text-xs font-bold text-ink flex items-center gap-1.5">
-              <RefreshCw size={12} className={clsx('text-primary', isAuditing && 'animate-spin')} />
-              <span>Audit &amp; Re-sync Vitality Points</span>
-            </h5>
-            <p className="text-[11px] text-charcoal mt-0.5 leading-snug">
-              Automatically cleans and reverts XP &amp; Hearts from deleted test habits or challenges.
-            </p>
+        <div className="p-3.5 bg-surface-bone rounded-2xl border border-hairline space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h5 className="text-xs font-bold text-ink flex items-center gap-1.5">
+                <RefreshCw size={12} className={clsx('text-primary', isAuditing && 'animate-spin')} />
+                <span>Audit &amp; Re-sync Vitality Points</span>
+              </h5>
+              <p className="text-[11px] text-charcoal mt-0.5 leading-snug">
+                Reconciles XP &amp; Hearts from deleted test habits or challenges.
+              </p>
+            </div>
+            {confirmAudit ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={isAuditing}
+                  onClick={() => setConfirmAudit(false)}
+                  className="text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={isAuditing}
+                  onClick={handleRunAudit}
+                  className="text-xs font-bold whitespace-nowrap"
+                >
+                  {isAuditing ? 'Syncing...' : 'Confirm'}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isAuditing}
+                onClick={() => setConfirmAudit(true)}
+                className="shrink-0 text-xs font-bold whitespace-nowrap"
+              >
+                {auditSuccess ? '✓ Synced!' : 'Sync Vitality'}
+              </Button>
+            )}
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={isAuditing}
-            onClick={async () => {
-              setIsAuditing(true);
-              try {
-                await recalculateGamificationAudit();
-                setAuditSuccess(true);
-                setTimeout(() => setAuditSuccess(false), 2500);
-              } finally {
-                setIsAuditing(false);
-              }
-            }}
-            className="shrink-0 text-xs font-bold whitespace-nowrap"
-          >
-            {auditSuccess ? '✓ Synced!' : isAuditing ? 'Syncing...' : 'Sync Vitality'}
-          </Button>
+          {auditError && (
+            <p className="text-[11px] text-red-600 font-semibold">{auditError}</p>
+          )}
         </div>
 
         {/* DISMISS BUTTON */}

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import {
-  STARTING_POINT_CONFIG,
   getDaysSinceStartingPoint,
   getDailyAnimeQuoteIndex,
   ANIME_CONSISTENCY_QUOTES,
@@ -37,24 +36,41 @@ export const StartupAnchorSplash: React.FC<StartupAnchorSplashProps> = ({
   onProceed,
   isReady = true,
 }) => {
-  const { user, profileLoading } = useAppStore();
+  const user = useAppStore((s) => s.user);
+  const currentUser = useAppStore((s) => s.currentUser);
+  const profileLoading = useAppStore((s) => s.profileLoading);
   const [quoteIndex, setQuoteIndex] = useState(() => getDailyAnimeQuoteIndex());
   const [fadeQuote, setFadeQuote] = useState(false);
   const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Cached anchor date to prevent flash of hardcoded date
+  // Cached anchor date scoped by UID with safe localStorage access
   const [cachedAnchorDate, setCachedAnchorDate] = useState<string | null>(() => {
-    return typeof window !== 'undefined' ? localStorage.getItem('habitseen_starting_point_date') : null;
+    if (typeof window === 'undefined') return null;
+    try {
+      const uid = currentUser?.uid;
+      return uid ? localStorage.getItem(`habitseen_starting_point_${uid}`) : null;
+    } catch {
+      return null;
+    }
   });
 
   useEffect(() => {
-    if (user?.startingPointDate) {
-      setCachedAnchorDate(user.startingPointDate);
-      try {
-        localStorage.setItem('habitseen_starting_point_date', user.startingPointDate);
-      } catch {}
+    if (!currentUser?.uid) {
+      setCachedAnchorDate(null);
+      return;
     }
-  }, [user?.startingPointDate]);
+    try {
+      const uidKey = `habitseen_starting_point_${currentUser.uid}`;
+      if (user?.startingPointDate) {
+        setCachedAnchorDate(user.startingPointDate);
+        localStorage.setItem(uidKey, user.startingPointDate);
+      } else {
+        setCachedAnchorDate(localStorage.getItem(uidKey));
+      }
+    } catch {
+      // Ignore storage access errors in private mode
+    }
+  }, [currentUser?.uid, user?.startingPointDate]);
 
   useEffect(() => {
     return () => {
@@ -136,7 +152,7 @@ export const StartupAnchorSplash: React.FC<StartupAnchorSplashProps> = ({
               </span>
             </div>
             <p className="text-xs text-charcoal font-medium italic pt-1">
-              "Never restart from zero again — this is your permanent foundation."
+              &ldquo;Your permanent Ground Zero anchor — build forward from Day 1.&rdquo;
             </p>
           </div>
         )}
@@ -193,10 +209,11 @@ export const StartupAnchorSplash: React.FC<StartupAnchorSplashProps> = ({
         <div className="w-full pt-1 space-y-2">
           <button
             type="button"
+            disabled={!isReady && !splashTimedOut}
             onClick={onProceed}
-            className="w-full py-4 px-6 rounded-2xl bg-ink hover:bg-stone-800 text-white font-display font-black text-sm sm:text-base tracking-wide shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 active:scale-[0.98] cursor-pointer group"
+            className="w-full py-4 px-6 rounded-2xl bg-ink hover:bg-stone-800 text-white font-display font-black text-sm sm:text-base tracking-wide shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2.5 active:scale-[0.98] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group"
           >
-            <span>Proceed to Discipline</span>
+            <span>{isReady || splashTimedOut ? 'Proceed to Discipline' : 'Syncing Session...'}</span>
             <ArrowRight size={18} className="text-primary group-hover:translate-x-1.5 transition-transform" />
           </button>
 

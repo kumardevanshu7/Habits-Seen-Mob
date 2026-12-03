@@ -1,4 +1,4 @@
-import { parseISO, differenceInCalendarDays } from 'date-fns';
+import { parseISO, differenceInCalendarDays, isValid } from 'date-fns';
 
 export interface AnimeQuote {
   quote: string;
@@ -72,8 +72,10 @@ export const ANIME_CONSISTENCY_QUOTES: AnimeQuote[] = [
 export function getDaysSinceStartingPoint(targetDateStr = STARTING_POINT_CONFIG.dateStr): number {
   try {
     const start = parseISO(targetDateStr);
+    if (!isValid(start)) return 1;
     const today = new Date();
     const diff = differenceInCalendarDays(today, start);
+    if (!Number.isFinite(diff)) return 1;
     return Math.max(1, diff + 1);
   } catch {
     return 1;

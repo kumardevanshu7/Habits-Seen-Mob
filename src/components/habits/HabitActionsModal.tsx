@@ -3,6 +3,7 @@ import { Habit } from '../../types/habit';
 import { useAppStore } from '../../stores/useAppStore';
 import { CATEGORY_ICONS } from '../../constants/iconsAndColors';
 import { hasSecurityGuard } from '../../utils/cryptoUtils';
+import { getTodayKey } from '../../utils/dateMath';
 import {
   MoreVertical,
   Edit2,
@@ -50,31 +51,50 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
   const { categories, addHabit, toggleArchiveHabit, deleteHabit, user } = useAppStore();
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [securityAction, setSecurityAction] = useState<'delete' | 'edit' | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const category = categories.find((c) => c.id === habit.categoryId);
   const CategoryIcon =
     CATEGORY_ICONS.find((i) => i.id === category?.icon)?.icon || CATEGORY_ICONS[0].icon;
 
   const handleDuplicate = async () => {
+    if (isBusy) return;
+    setIsBusy(true);
+    setActionError('');
     try {
-      const { id, createdAt, updatedAt, stats, ...habitData } = habit;
+      const { id, createdAt, updatedAt, stats, pastBackfillUsedAt, order, isArchived, ...habitData } = habit;
       await addHabit({
         ...habitData,
         name: `${habit.name} (Copy)`,
+        isArchived: false,
+        schedule: {
+          ...habit.schedule,
+          startDate: getTodayKey(),
+        },
       });
       confetti({ particleCount: 35, spread: 55, origin: { y: 0.7 } });
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to duplicate habit', err);
+      setActionError(err?.message || 'Failed to duplicate habit.');
+    } finally {
+      setIsBusy(false);
     }
   };
 
   const handleArchive = async () => {
+    if (isBusy) return;
+    setIsBusy(true);
+    setActionError('');
     try {
       await toggleArchiveHabit(habit.id);
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to archive habit', err);
+      setActionError(err?.message || 'Failed to update archive state.');
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -92,6 +112,7 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
   };
 
   const handleDeleteRequest = () => {
+    setActionError('');
     onClose();
     if (hasSecurityGuard(user)) {
       setSecurityAction('delete');
@@ -102,23 +123,39 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
 
   const handleSecuritySuccess = async () => {
     const action = securityAction;
-    setSecurityAction(null);
     if (action === 'edit') {
+      setSecurityAction(null);
       onEdit?.(habit);
     } else if (action === 'delete') {
       await deleteHabit(habit.id);
+      setSecurityAction(null);
     }
   };
 
   const handleConfirmDelete = async () => {
-    setIsConfirmDeleteOpen(false);
-    await deleteHabit(habit.id);
+    if (isBusy) return;
+    setIsBusy(true);
+    setActionError('');
+    try {
+      await deleteHabit(habit.id);
+      setIsConfirmDeleteOpen(false);
+    } catch (err: any) {
+      console.error('Failed to delete habit:', err);
+      setActionError(err?.message || 'Failed to delete habit. Please retry.');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title="Habit Actions">
+      <Modal isOpen={isOpen} onClose={onClose} isBusy={isBusy} title="Habit Actions">
         <div className="space-y-4">
+          {actionError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+              {actionError}
+            </div>
+          )}
           <div className="flex items-center gap-3 p-3 bg-zinc-50 rounded-2xl border border-zinc-200/60">
             <div className="w-10 h-10 rounded-xl bg-white text-zinc-800 flex items-center justify-center shrink-0 border border-zinc-200/80 shadow-2xs">
               <CategoryIcon size={20} strokeWidth={2.2} />
@@ -178,8 +215,9 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={handleDuplicate}
-              className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50"
+              className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50 disabled:opacity-50"
             >
               <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
                 <Copy size={16} />
@@ -229,8 +267,9 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={handleArchive}
-              className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50"
+              className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 text-zinc-800 font-semibold text-sm transition-colors text-left border border-zinc-200/50 disabled:opacity-50"
             >
               <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
                 <Archive size={16} />
@@ -273,9 +312,15 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
       <Modal
         isOpen={isConfirmDeleteOpen}
         onClose={() => setIsConfirmDeleteOpen(false)}
+        isBusy={isBusy}
         title="Delete Habit"
       >
         <div className="space-y-4">
+          {actionError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+              {actionError}
+            </div>
+          )}
           <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200 text-rose-800 flex items-start gap-3">
             <AlertTriangle size={20} className="shrink-0 text-rose-600 mt-0.5" />
             <p className="text-sm">
@@ -287,12 +332,13 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
             <Button
               variant="outline"
               className="flex-1"
+              disabled={isBusy}
               onClick={() => setIsConfirmDeleteOpen(false)}
             >
               Cancel
             </Button>
-            <Button variant="danger" className="flex-1" onClick={handleConfirmDelete}>
-              Delete
+            <Button variant="danger" className="flex-1" disabled={isBusy} onClick={handleConfirmDelete}>
+              {isBusy ? 'Deleting...' : 'Delete'}
             </Button>
           </div>
         </div>

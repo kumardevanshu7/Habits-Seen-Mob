@@ -41,6 +41,7 @@ export const ChecklistPartsGroup: React.FC<ChecklistPartsGroupProps> = ({
             key={item.id}
             type="button"
             disabled={readOnly}
+            aria-pressed={done}
             onClick={(e) => {
               e.stopPropagation();
               onToggleItem?.(item.id);
@@ -51,7 +52,10 @@ export const ChecklistPartsGroup: React.FC<ChecklistPartsGroupProps> = ({
               !readOnly && 'cursor-pointer active:scale-[0.98]',
               done
                 ? 'bg-emerald-500 border-emerald-600 text-white shadow-xs'
-                : 'bg-zinc-50 hover:bg-emerald-50/60 border-zinc-200 hover:border-emerald-300 text-zinc-800'
+                : clsx(
+                    'bg-zinc-50 border-zinc-200 text-zinc-800',
+                    !readOnly && 'hover:bg-emerald-50/60 hover:border-emerald-300'
+                  )
             )}
             title={done ? `${item.text} (Completed)` : `Tap to mark: ${item.text}`}
           >

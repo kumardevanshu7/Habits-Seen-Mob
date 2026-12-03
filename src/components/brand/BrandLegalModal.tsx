@@ -130,7 +130,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               </div>
 
               <p className="text-sm sm:text-base text-ink leading-relaxed">
-                <strong>HabitsSeen</strong> is proudly developed by{' '}
+                <strong>HabitSeen</strong> is proudly developed by{' '}
                 <strong className="text-primary font-bold">Kumar Devanshu</strong>, the founder
                 of <strong>Arigato Labs</strong> in 2026.
               </p>
@@ -149,7 +149,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               </h4>
               <p>Copyright © 2026 Arigato Labs. All Rights Reserved.</p>
               <p className="max-w-md mx-auto text-[11px] text-stone">
-                <strong>HabitsSeen</strong> is a product of Arigato Labs, founded by Kumar
+                <strong>HabitSeen</strong> is a product of Arigato Labs, founded by Kumar
                 Devanshu. Brand name and logos may not be reused outside Arigato Labs apps
                 without permission.
               </p>
@@ -190,7 +190,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
                 About Arigato Labs
               </h3>
               <p className="text-ink font-medium">
-                <strong>HabitsSeen</strong> is a product of <strong>Arigato Labs</strong>.
+                <strong>HabitSeen</strong> is a product of <strong>Arigato Labs</strong>.
               </p>
               <p>
                 Built with precision by <strong>Kumar Devanshu</strong>, founder of Arigato Labs (2026).
@@ -201,7 +201,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
                 designed."
               </div>
               <p className="text-xs">
-                HabitsSeen is engineered to provide uncompromising discipline gamification,
+                HabitSeen is engineered to provide uncompromising discipline gamification,
                 vitality mechanics, milestone tracking, and seamless cloud synchronization.
               </p>
             </div>
@@ -225,7 +225,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
                 <h4 className="font-bold text-ink text-sm mb-1">1. Who we are</h4>
                 <p>
                   Arigato Labs operates the productivity and habit mastery application{' '}
-                  <strong>HabitsSeen</strong>. If you have questions regarding this privacy
+                  <strong>HabitSeen</strong>. If you have questions regarding this privacy
                   policy, you can reach out directly to{' '}
                   <span className="font-mono text-primary font-bold">
                     {founderEmail}
@@ -297,7 +297,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-ink text-sm mb-1">7. Children's Privacy (COPPA & DPDP)</h4>
                 <p>
-                  HabitsSeen is not directed toward children under 13. In compliance with COPPA and the
+                  HabitSeen is not directed toward children under 13. In compliance with COPPA and the
                   Digital Personal Data Protection Act, we do not knowingly collect personal information
                   from individuals under 13 years of age.
                 </p>
@@ -306,7 +306,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-ink text-sm mb-1">8. Changes</h4>
                 <p>
-                  This policy may be updated as new features are added. Continued use of HabitsSeen
+                  This policy may be updated as new features are added. Continued use of HabitSeen
                   signifies your agreement to the updated terms.
                 </p>
               </div>
@@ -343,7 +343,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-ink text-sm mb-1">1. Agreement to Terms</h4>
                 <p>
-                  By accessing or using HabitsSeen, you agree to be bound by these Terms and
+                  By accessing or using HabitSeen, you agree to be bound by these Terms and
                   Conditions and the policies of Arigato Labs.
                 </p>
               </div>
@@ -351,7 +351,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-ink text-sm mb-1">2. The Service</h4>
                 <p>
-                  HabitsSeen is provided by Arigato Labs for personal productivity, habit formation,
+                  HabitSeen is provided by Arigato Labs for personal productivity, habit formation,
                   and lifestyle gamification.
                 </p>
               </div>
@@ -436,7 +436,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               </div>
 
               <p>
-                <strong>HabitsSeen</strong> and all Arigato Labs materials are provided{' '}
+                <strong>HabitSeen</strong> and all Arigato Labs materials are provided{' '}
                 <strong>"as is"</strong> and <strong>"as available"</strong> without warranties of
                 any kind, express or implied.
               </p>

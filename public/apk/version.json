@@ -1,8 +1,8 @@
 {
-  "versionCode": 17,
-  "versionName": "1.0.17",
+  "versionCode": 18,
+  "versionName": "1.0.18",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Hardened Sudden Death revival race/hydration/foreground countdown guards, AuthModal password reset & error handling & legal links, Category edit duplicate guard, PairSlotsGroup dead branch/aria cleanup, and LandingPage milestone sync.",
+  "notes": "Midnight selectedDate sync & past lock in HabitCard, LESS_THAN limit tracking updates, Unlock penalty/heart reversal, iOS Safari select-text & slider/timer debouncing, DayStrip pan/perf & SecurityModal recovery/lockout, Onboarding back/age/consent, Navbar/BottomNav/Splash/Banner polish.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-02T12:10:00.000Z"
+  "updatedAt": "2026-12-03T04:30:00.000Z"
 }

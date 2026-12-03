@@ -6,7 +6,8 @@ import { useAppStore } from '../../stores/useAppStore';
 import { ShieldCheck, ShieldAlert, Lock, AlertTriangle, KeyRound, Info } from 'lucide-react';
 import clsx from 'clsx';
 import { verifySecurityAnswer, hashSecurityAnswer, hasSecurityGuard, normalizeSecurityAnswer } from '../../utils/cryptoUtils';
-import { saveUserProfileToDb } from '../../services/firestoreService';
+import { migrateSecurityAnswerInDb } from '../../services/firestoreService';
+import { reauthenticateCurrentUser } from '../../services/firebase';
 
 interface SecurityModalProps {
   isOpen: boolean;
@@ -34,6 +35,10 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
   const [typedConfirm, setTypedConfirm] = useState('');
   const [error, setError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [accountPassword, setAccountPassword] = useState('');
 
   useEffect(() => {
     if (isOpen) {
@@ -41,16 +46,55 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
       setTypedConfirm('');
       setError('');
       setIsVerifying(false);
+      setRecoveryMode(false);
+      setAccountPassword('');
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setTimeout(() => setLockoutSeconds((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [lockoutSeconds]);
 
   if (!isOpen) return null;
 
   const security = user?.security;
   const hasSecurityQuestion = hasSecurityGuard(user);
+  const providerIds = currentUser?.providerData?.map((p) => p.providerId) || [];
+  const hasEmailPasswordLogin = providerIds.includes('password');
+  const canRecoverViaLogin = Boolean(
+    currentUser && !currentUser.isAnonymous && (hasEmailPasswordLogin || providerIds.includes('google.com'))
+  );
+
+  const handleRecoveryVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setIsVerifying(true);
+    try {
+      await reauthenticateCurrentUser(hasEmailPasswordLogin ? accountPassword : undefined);
+      setFailedAttempts(0);
+      setLockoutSeconds(0);
+      await onSuccess();
+      onClose();
+    } catch (err: any) {
+      console.error('Security recovery error:', err);
+      setError(err?.message || 'Account re-verification failed. Please try again.');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (recoveryMode) {
+      await handleRecoveryVerify(e);
+      return;
+    }
+    if (lockoutSeconds > 0) {
+      setError(`Too many wrong attempts. Please wait ${lockoutSeconds}s or recover via account login.`);
+      return;
+    }
     setError('');
 
     if (!hasSecurityQuestion) {
@@ -71,19 +115,12 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
       if (security?.answerHash && security?.salt) {
         isMatch = await verifySecurityAnswer(trimmedInput, security.answerHash, security.salt);
       } else if (security?.answer) {
-        // Legacy plain text verification + auto migration to PBKDF2 hash
+        // Legacy plain text verification + auto migration deleting plaintext answer field
         isMatch = normalizeSecurityAnswer(trimmedInput) === normalizeSecurityAnswer(security.answer);
-        if (isMatch && currentUser) {
+        if (isMatch && currentUser && security.question) {
           try {
             const { hash, salt } = await hashSecurityAnswer(trimmedInput);
-            // Partial merge update protects user gamification / streak stats from overwrite
-            await saveUserProfileToDb(currentUser.uid, {
-              security: {
-                question: security.question,
-                answerHash: hash,
-                salt,
-              },
-            });
+            await migrateSecurityAnswerInDb(currentUser.uid, security.question, hash, salt);
           } catch (migrateErr) {
             console.warn('Auto migration of security answer failed:', migrateErr);
           }
@@ -91,11 +128,19 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
       }
 
       if (!isMatch) {
-        setError('Incorrect answer. Please check your answer and try again.');
+        const nextFails = failedAttempts + 1;
+        setFailedAttempts(nextFails);
+        if (nextFails >= 5) {
+          setLockoutSeconds(30);
+          setError('Too many wrong attempts. Locked for 30s — or tap Forgot answer below.');
+        } else {
+          setError(`Incorrect answer (${nextFails}/5 attempts). Please check your answer and try again.`);
+        }
         setIsVerifying(false);
         return;
       }
 
+      setFailedAttempts(0);
       await onSuccess();
       onClose();
     } catch (err: any) {
@@ -164,7 +209,67 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
           <span>This confirmation guard protects against accidental edits, deletions, and resets.</span>
         </div>
 
-        {hasSecurityQuestion ? (
+        {hasSecurityQuestion && recoveryMode ? (
+          <>
+            <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl text-xs text-blue-900 space-y-1.5">
+              <p className="font-bold">Verify Identity via Account Login</p>
+              <p className="text-blue-800 leading-relaxed">
+                {hasEmailPasswordLogin
+                  ? 'Enter your HabitSeen account password to authorize this action without your security answer.'
+                  : 'Confirm with your Google account popup to authorize this action.'}
+              </p>
+            </div>
+
+            {hasEmailPasswordLogin && (
+              <Input
+                label="Account Password"
+                type="password"
+                placeholder="Enter your login password"
+                value={accountPassword}
+                onChange={(e) => {
+                  setAccountPassword(e.target.value);
+                  if (error) setError('');
+                }}
+                autoFocus
+                required
+              />
+            )}
+
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2 animate-in fade-in">
+                <ShieldAlert size={15} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-hairline">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setRecoveryMode(false);
+                  setError('');
+                }}
+                disabled={isVerifying}
+              >
+                Back
+              </Button>
+              <Button
+                type="submit"
+                variant={isDanger ? 'danger' : 'primary'}
+                size="md"
+                disabled={isVerifying}
+                className="gap-1.5"
+              >
+                {isVerifying
+                  ? 'Verifying...'
+                  : hasEmailPasswordLogin
+                  ? 'Verify Password & Authorize'
+                  : 'Continue with Google'}
+              </Button>
+            </div>
+          </>
+        ) : hasSecurityQuestion ? (
           <>
             {/* QUESTION DISPLAY */}
             <div className="p-4 bg-surface-card rounded-2xl border border-hairline space-y-2">
@@ -184,6 +289,7 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
                 placeholder="Type your answer here..."
                 type="text"
                 autoComplete="off"
+                disabled={isVerifying || lockoutSeconds > 0}
                 value={answer}
                 onChange={(e) => {
                   setAnswer(e.target.value);
@@ -192,9 +298,24 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
                 autoFocus
                 required
               />
-              <p className="text-[11px] text-stone ml-1">
-                Answers are case-insensitive and hashed via PBKDF2 Web Crypto.
-              </p>
+              <div className="flex items-center justify-between gap-2 px-1">
+                <p className="text-[11px] text-stone">
+                  Case-insensitive &bull; PBKDF2 Web Crypto
+                </p>
+                {canRecoverViaLogin && (
+                  <button
+                    type="button"
+                    disabled={isVerifying}
+                    onClick={() => {
+                      setRecoveryMode(true);
+                      setError('');
+                    }}
+                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Forgot answer?
+                  </button>
+                )}
+              </div>
             </div>
 
             {error && (
@@ -213,14 +334,16 @@ export const SecurityModal: React.FC<SecurityModalProps> = ({
                 type="submit"
                 variant={isDanger ? 'danger' : 'primary'}
                 size="md"
-                disabled={isVerifying}
+                disabled={isVerifying || lockoutSeconds > 0}
                 className="gap-1.5"
               >
-                {isVerifying ? (
+                {lockoutSeconds > 0 ? (
+                  `Wait ${lockoutSeconds}s...`
+                ) : isVerifying ? (
                   'Verifying...'
                 ) : (
                   <>
-                    <ShieldCheck size={16} /> Confirm & Authorize
+                    <ShieldCheck size={16} /> Confirm &amp; Authorize
                   </>
                 )}
               </Button>

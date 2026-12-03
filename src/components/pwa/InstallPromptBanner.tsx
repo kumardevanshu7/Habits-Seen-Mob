@@ -14,7 +14,7 @@ export const InstallPromptBanner: React.FC = () => {
   const [showManualInstructions, setShowManualInstructions] = useState(false);
 
   useEffect(() => {
-    const timerIds: NodeJS.Timeout[] = [];
+    const timerIds: ReturnType<typeof setTimeout>[] = [];
 
     // 1. Check if already installed / running in standalone mode
     const isStandalone =
@@ -26,7 +26,9 @@ export const InstallPromptBanner: React.FC = () => {
     }
 
     try {
-      const dismissedAt = localStorage.getItem('habitsseen_install_prompt_dismissed');
+      const dismissedAt =
+        localStorage.getItem('habitseen_install_prompt_dismissed') ||
+        localStorage.getItem('habitsseen_install_prompt_dismissed');
       if (dismissedAt) {
         const diffDays = (Date.now() - Number(dismissedAt)) / (1000 * 60 * 60 * 24);
         if (diffDays < 7) {
@@ -99,12 +101,14 @@ export const InstallPromptBanner: React.FC = () => {
       if (choice.outcome === 'accepted' || choice.outcome === 'dismissed') {
         setShowBanner(false);
         try {
-          localStorage.setItem('habitsseen_install_prompt_dismissed', String(Date.now()));
+          localStorage.setItem('habitseen_install_prompt_dismissed', String(Date.now()));
         } catch {}
       }
       setDeferredPrompt(null);
     } catch (err) {
       console.error('Install prompt error:', err);
+      setDeferredPrompt(null);
+      setShowBanner(false);
     }
   };
 
@@ -141,7 +145,7 @@ export const InstallPromptBanner: React.FC = () => {
               onClick={() => {
                 setShowBanner(false);
                 try {
-                  localStorage.setItem('habitsseen_install_prompt_dismissed', String(Date.now()));
+                  localStorage.setItem('habitseen_install_prompt_dismissed', String(Date.now()));
                 } catch {}
               }}
               className="p-1 text-stone hover:text-white rounded-full transition-colors"
@@ -169,10 +173,10 @@ export const InstallPromptBanner: React.FC = () => {
                 <Share size={24} />
               </div>
               <h3 className="font-display font-bold text-lg text-ink">
-                Install on iOS Safari
+                Install on iOS
               </h3>
               <p className="text-xs text-charcoal mt-1">
-                Install HabitsSeen directly on your home screen in 2 taps:
+                Install HabitSeen directly on your Home Screen in 2 taps:
               </p>
             </div>
 
@@ -182,7 +186,7 @@ export const InstallPromptBanner: React.FC = () => {
                   1
                 </span>
                 <span>
-                  Tap the <strong>Share</strong> button (box with arrow) at the bottom of Safari.
+                  Tap the <strong>Share</strong> icon (box with arrow) in Safari or Chrome.
                 </span>
               </li>
               <li className="flex items-center gap-2 p-2.5 bg-surface-bone rounded-xl border border-hairline">
@@ -221,7 +225,7 @@ export const InstallPromptBanner: React.FC = () => {
                 <Download size={24} />
               </div>
               <h3 className="font-display font-bold text-lg text-ink">
-                Install HabitsSeen
+                Install HabitSeen
               </h3>
               <p className="text-xs text-charcoal mt-1">
                 To install manually from your browser:

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
-import { isHabitDueOnDate, getDueHabitsForDate } from '../../utils/dateMath';
+import { getDueHabitsForDate } from '../../utils/dateMath';
 import { useTodayKey } from '../../hooks/useTodayKey';
 import {
   format,
@@ -25,7 +25,10 @@ import { useDragScroll } from '../../hooks/useDragScroll';
 import { Modal } from '../ui/Modal';
 
 export const DayStrip: React.FC = () => {
-  const { habits, logs, selectedDate, setSelectedDate } = useAppStore();
+  const habits = useAppStore((s) => s.habits);
+  const logs = useAppStore((s) => s.logs);
+  const selectedDate = useAppStore((s) => s.selectedDate);
+  const setSelectedDate = useAppStore((s) => s.setSelectedDate);
   const todayKey = useTodayKey();
   const [anchorDate, setAnchorDate] = useState(() => parseISO(selectedDate));
   const [isMonthModalOpen, setIsMonthModalOpen] = useState(false);
@@ -35,7 +38,7 @@ export const DayStrip: React.FC = () => {
     useDragScroll<HTMLDivElement>();
 
   // Filter out archived habits
-  const activeHabits = habits.filter((h) => !h.isArchived);
+  const activeHabits = useMemo(() => habits.filter((h) => !h.isArchived), [habits]);
 
   // Smooth / Immediate helper to align date in visible strip
   const scrollToDateKey = (
@@ -127,17 +130,15 @@ export const DayStrip: React.FC = () => {
   const handlePrevWeek = () => {
     const newAnchor = subDays(anchorDate, 7);
     setAnchorDate(newAnchor);
-    const newDateKey = format(newAnchor, 'yyyy-MM-dd');
-    setSelectedDate(newDateKey);
-    setTimeout(() => scrollToDateKey(newDateKey, 'smooth', true), 40);
+    const scrollTarget = format(newAnchor, 'yyyy-MM-dd');
+    setTimeout(() => scrollToDateKey(scrollTarget, 'smooth', true), 40);
   };
 
   const handleNextWeek = () => {
     const newAnchor = addDays(anchorDate, 7);
     setAnchorDate(newAnchor);
-    const newDateKey = format(newAnchor, 'yyyy-MM-dd');
-    setSelectedDate(newDateKey);
-    setTimeout(() => scrollToDateKey(newDateKey, 'smooth', true), 40);
+    const scrollTarget = format(newAnchor, 'yyyy-MM-dd');
+    setTimeout(() => scrollToDateKey(scrollTarget, 'smooth', true), 40);
   };
 
   const handleTodayClick = () => {
@@ -152,43 +153,54 @@ export const DayStrip: React.FC = () => {
     setIsMonthModalOpen(true);
   };
 
-  // Full Month Calculation for Modal
-  const mStart = startOfMonth(modalMonth);
-  const mEnd = endOfMonth(modalMonth);
-  const calStart = startOfWeek(mStart, { weekStartsOn: 0 });
-  const calEnd = endOfWeek(mEnd, { weekStartsOn: 0 });
-  const monthCalendarDays = eachDayOfInterval({ start: calStart, end: calEnd });
+  const todayStart = useMemo(() => startOfDay(parseISO(todayKey)), [todayKey]);
 
-  // Month Statistics for modal header/footer (only count days up to today or with logs)
-  const allDaysInMonth = eachDayOfInterval({ start: mStart, end: mEnd });
-  const todayStart = startOfDay(parseISO(todayKey));
-  let monthPerfectDaysCount = 0;
-  let monthTotalDueHabits = 0;
-  let monthTotalCompletedHabits = 0;
+  // Compute Full Month Calendar Grid & KPI Stats ONLY while modal is open
+  const { monthCalendarDays, monthPerfectDaysCount, monthAvgRate } = useMemo(() => {
+    if (!isMonthModalOpen) {
+      return {
+        monthCalendarDays: [] as Date[],
+        monthPerfectDaysCount: 0,
+        monthAvgRate: 0,
+      };
+    }
 
-  allDaysInMonth.forEach((d) => {
-    const dKey = format(d, 'yyyy-MM-dd');
-    const isPastOrToday = !isAfter(startOfDay(d), todayStart);
-    if (isPastOrToday) {
-      const due = getDueHabitsForDate(activeHabits, d, logs);
-      if (due.length > 0) {
-        monthTotalDueHabits += due.length;
-        const completed = due.filter((h) => {
-          const l = logs[`${h.id}_${dKey}`];
-          return l?.status === 'COMPLETED' || l?.status === 'EXCUSED';
-        }).length;
-        monthTotalCompletedHabits += completed;
-        if (completed === due.length) {
-          monthPerfectDaysCount += 1;
+    const mStart = startOfMonth(modalMonth);
+    const mEnd = endOfMonth(modalMonth);
+    const calStart = startOfWeek(mStart, { weekStartsOn: 0 });
+    const calEnd = endOfWeek(mEnd, { weekStartsOn: 0 });
+    const calDays = eachDayOfInterval({ start: calStart, end: calEnd });
+
+    const allDaysInMonth = eachDayOfInterval({ start: mStart, end: mEnd });
+    let perfectCount = 0;
+    let totalDue = 0;
+    let totalCompleted = 0;
+
+    allDaysInMonth.forEach((d) => {
+      const dKey = format(d, 'yyyy-MM-dd');
+      const isPastOrToday = !isAfter(startOfDay(d), todayStart);
+      if (isPastOrToday) {
+        const due = getDueHabitsForDate(activeHabits, d, logs);
+        if (due.length > 0) {
+          totalDue += due.length;
+          const completed = due.filter((h) => {
+            const l = logs[`${h.id}_${dKey}`];
+            return l?.status === 'COMPLETED' || l?.status === 'EXCUSED';
+          }).length;
+          totalCompleted += completed;
+          if (completed === due.length) {
+            perfectCount += 1;
+          }
         }
       }
-    }
-  });
+    });
 
-  const monthAvgRate =
-    monthTotalDueHabits > 0
-      ? Math.round((monthTotalCompletedHabits / monthTotalDueHabits) * 100)
-      : 0;
+    return {
+      monthCalendarDays: calDays,
+      monthPerfectDaysCount: perfectCount,
+      monthAvgRate: totalDue > 0 ? Math.round((totalCompleted / totalDue) * 100) : 0,
+    };
+  }, [isMonthModalOpen, modalMonth, activeHabits, logs, todayStart]);
 
   const radius = 14;
   const circumference = 2 * Math.PI * radius; // ~87.96
@@ -279,8 +291,14 @@ export const DayStrip: React.FC = () => {
               key={key}
               data-date-key={key}
               type="button"
+              aria-pressed={isSelected}
+              aria-current={isToday ? 'date' : undefined}
               onClick={() => setSelectedDate(key)}
-              title={`${format(day, 'EEEE, d MMM yyyy')}: ${totalCompleted}/${totalDue} completed (${completionPercentage}%)`}
+              title={
+                totalDue > 0
+                  ? `${format(day, 'EEEE, d MMM yyyy')}: ${totalCompleted}/${totalDue} completed (${completionPercentage}%)`
+                  : `${format(day, 'EEEE, d MMM yyyy')}: No habits scheduled`
+              }
               className={clsx(
                 'flex flex-col items-center justify-center min-w-[58px] sm:min-w-[64px] py-2 px-1.5 rounded-2xl border transition-all select-none shrink-0 gap-0.5',
                 isSelected
@@ -352,9 +370,13 @@ export const DayStrip: React.FC = () => {
                 className={clsx(
                   'text-[10px] font-mono font-bold leading-tight',
                   isSelected
-                    ? completionPercentage === 100
+                    ? totalDue === 0
+                      ? 'text-white/60'
+                      : completionPercentage === 100
                       ? 'text-emerald-300'
                       : 'text-white/80'
+                    : totalDue === 0
+                    ? 'text-stone/50'
                     : completionPercentage === 100
                     ? 'text-emerald-600'
                     : completionPercentage > 0
@@ -362,7 +384,7 @@ export const DayStrip: React.FC = () => {
                     : 'text-stone/60'
                 )}
               >
-                {totalDue > 0 ? `${completionPercentage}%` : '0%'}
+                {totalDue > 0 ? `${completionPercentage}%` : '—'}
               </span>
             </button>
           );
@@ -410,10 +432,10 @@ export const DayStrip: React.FC = () => {
               <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 shadow-2xs">
                 <Sparkles size={12} /> {monthAvgRate}% Completion
               </span>
-              {!isSameMonth(modalMonth, new Date()) && (
+              {!isSameMonth(modalMonth, todayStart) && (
                 <button
                   type="button"
-                  onClick={() => setModalMonth(new Date())}
+                  onClick={() => setModalMonth(todayStart)}
                   className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white hover:bg-surface-bone text-charcoal hover:text-ink border border-hairline transition-colors cursor-pointer shadow-2xs"
                 >
                   This Month

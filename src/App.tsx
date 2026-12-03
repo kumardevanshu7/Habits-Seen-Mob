@@ -25,6 +25,7 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Button } from './components/ui/Button';
 import { AlertCircle } from 'lucide-react';
 import { StartupAnchorSplash } from './components/startup/StartupAnchorSplash';
+import { useTodayKey } from './hooks/useTodayKey';
 
 // Lazy-load secondary views and modals to cut initial JS bundle parse time on cold app launch
 const LandingPage = lazy(() =>
@@ -110,7 +111,22 @@ export const App: React.FC = () => {
     challenges,
     challengesLoaded,
     selectedDate,
+    setSelectedDate,
   } = useAppStore();
+
+  const liveTodayKey = useTodayKey();
+  const prevLiveTodayRef = useRef(liveTodayKey);
+
+  // When the local calendar day rolls over past midnight, advance selectedDate from yesterday -> today automatically
+  useEffect(() => {
+    if (prevLiveTodayRef.current !== liveTodayKey) {
+      const yesterdayKey = prevLiveTodayRef.current;
+      prevLiveTodayRef.current = liveTodayKey;
+      if (selectedDate === yesterdayKey || selectedDate < liveTodayKey) {
+        setSelectedDate(liveTodayKey);
+      }
+    }
+  }, [liveTodayKey, selectedDate, setSelectedDate]);
 
   const [activeTab, setActiveTab] = useState<AppTab>('habits');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -737,7 +753,6 @@ export const App: React.FC = () => {
             setEditingHabit(null);
             setIsCreateHabitOpen(true);
           }}
-          onOpenProfile={() => setIsProfileOpen(true)}
         />
       )}
 

@@ -74,7 +74,9 @@ export async function verifySecurityAnswer(
   }
 }
 
-export function hasSecurityGuard(user?: { security?: { question?: string; answer?: string; answerHash?: string } } | null): boolean {
-  if (!user?.security?.question) return false;
-  return Boolean(user.security.answerHash || user.security.answer);
+export function hasSecurityGuard(
+  user?: { security?: { question?: string; answer?: string; answerHash?: string; salt?: string } } | null
+): boolean {
+  if (!user?.security?.question?.trim()) return false;
+  return Boolean((user.security.answerHash && user.security.salt) || user.security.answer);
 }
