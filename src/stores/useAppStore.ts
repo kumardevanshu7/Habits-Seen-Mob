@@ -1040,18 +1040,23 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
 
     const totalXpDelta = xpDelta + extraBonusXp;
+    const revertedMissHearts =
+      isSuccess && existingLog.missedReasonType
+        ? MISS_PENALTIES[existingLog.missedReasonType]?.heartsLost || 0
+        : 0;
+    const totalHeartChange = bonusHeartHealed + revertedMissHearts;
     const perfectDaysChanged =
       updatedPerfectDays.length !== currentPerfectDays.length ||
       updatedPerfectDays.some((d, i) => d !== currentPerfectDays[i]);
 
     let updatedUser: UserProfile | undefined;
-    if (state.user && (totalXpDelta !== 0 || bonusHeartHealed > 0 || perfectDaysChanged)) {
+    if (state.user && (totalXpDelta !== 0 || totalHeartChange > 0 || perfectDaysChanged)) {
       const newTotalXp = Math.max(0, state.user.gamification.totalXp + totalXpDelta);
       const lvlInfo = levelFromXp(newTotalXp);
       const oldMaxHearts = state.user.gamification.maxHearts ?? 5;
       const newMaxHearts = calculateMaxHearts(newTotalXp);
       const heartCapacityGain = Math.max(0, newMaxHearts - oldMaxHearts);
-      const newHearts = Math.min(newMaxHearts, currentHearts + heartCapacityGain + bonusHeartHealed);
+      const newHearts = Math.min(newMaxHearts, currentHearts + heartCapacityGain + totalHeartChange);
 
       updatedUser = {
         ...state.user,
@@ -1415,8 +1420,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const habit = state.habits.find((h) => h.id === habitId);
     if (!state.currentUser || !habit) return;
 
+    const todayKey = getTodayKey();
+    if (dateKey > todayKey || (dateKey < todayKey && habit.frequency?.type !== 'JUST_TRACKING')) {
+      throw new Error('Locked dates cannot be skipped.');
+    }
+
     const logKey = `${habitId}_${dateKey}`;
     const existingLog = state.logs[logKey];
+    if (existingLog?.status === 'COMPLETED' || existingLog?.isManualLocked) {
+      throw new Error('Completed or locked habit logs cannot be skipped.');
+    }
     const oldXp = existingLog?.xpEarned || 0;
     const xpDelta = -oldXp;
 
@@ -1552,6 +1565,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
     const logKey = `${habitId}_${dateKey}`;
     const existingLog = state.logs[logKey];
+    if (existingLog?.status === 'COMPLETED' || existingLog?.isManualLocked) {
+      throw new Error('Completed or locked habit logs cannot be marked as missed.');
+    }
     const oldXp = existingLog?.xpEarned || 0;
     const prevDirectHeartLoss = existingLog?.missedReasonType
       ? MISS_PENALTIES[existingLog.missedReasonType]?.heartsLost || 0

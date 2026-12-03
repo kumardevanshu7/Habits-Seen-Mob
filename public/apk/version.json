@@ -1,8 +1,8 @@
 {
-  "versionCode": 20,
-  "versionName": "1.0.20",
+  "versionCode": 21,
+  "versionName": "1.0.21",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "No XP farming on JUST_TRACKING habits, period-end N-times/week shortfall checks & memoized O(1) log indexing, safe no-log handling for Limit (LESS_THAN) habits, server-confirmed audit checks, non-blocking PWA update banner + offline boot cache guard, metered/storage-aware reels sync, complete Tailwind v3 animation & radial utility fixes, typed Vite env, and cleaned/age-gated template gallery.",
+  "notes": "Store-level COMPLETED/locked guards on logMissedHabit and skipHabit, direct miss heart recovery inside logHabit, plus full verification across all Batch 1-4 fixes.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-03T10:35:00.000Z"
+  "updatedAt": "2026-12-03T10:45:00.000Z"
 }
