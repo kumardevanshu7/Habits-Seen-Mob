@@ -49,6 +49,7 @@ export const XP_LOSS_PER_HEART = 350;
 export const MIDNIGHT_MISSED_HABIT_XP_PENALTY = 50;
 
 export const GAME_RULES = {
+  WELCOME_XP: 150,
   PERFECT_DAY_XP_BONUS: 100, // +100 bonus Willpower XP for 100% completion of due habits
   PERFECT_DAY_HEART_HEAL: 1, // Restores +1 heart if below max
   CHALLENGE_DAILY_XP: 50,
@@ -59,6 +60,7 @@ export const GAME_RULES = {
   CHALLENGE_FAIL_XP_PENALTY: 50,
   XP_LOSS_PER_HEART: 350, // -350 XP loss = -1 Heart
   MIDNIGHT_MISSED_HABIT_XP_PENALTY: 50,
+  MAX_ROLLOVER_CATCHUP_XP_PENALTY: 250, // Cap multi-day catch-up penalty per rollover pass
   SOFT_RESET_XP_PENALTY: 100,
   STARTING_HEARTS: 5,
   MAX_GENUINE_EXCUSES_PER_MONTH: 3,
@@ -208,8 +210,8 @@ export function getNextHeartsUpgrade(totalXp: number): {
 
 export function getChallengeReward(challenge: { targetDays: number }) {
   const targetDays = Math.max(1, challenge.targetDays || 7);
-  const dailyXp = 50;
-  const victoryBonusXp = targetDays * 30;
+  const dailyXp = GAME_RULES.CHALLENGE_DAILY_XP;
+  const victoryBonusXp = targetDays * GAME_RULES.CHALLENGE_VICTORY_BONUS_MULTIPLIER;
   const totalPossibleXp = targetDays * dailyXp + victoryBonusXp;
   return {
     dailyXp,

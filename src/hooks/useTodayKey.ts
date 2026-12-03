@@ -5,7 +5,7 @@ export function useTodayKey(): string {
   const [todayKey, setTodayKey] = useState<string>(getTodayKey);
 
   useEffect(() => {
-    let timerId: NodeJS.Timeout;
+    let timerId: ReturnType<typeof setTimeout>;
 
     const scheduleMidnightUpdate = () => {
       const now = new Date();
@@ -20,18 +20,24 @@ export function useTodayKey(): string {
 
     scheduleMidnightUpdate();
 
+    const syncToday = () => {
+      const current = getTodayKey();
+      setTodayKey((prev) => (prev !== current ? current : prev));
+    };
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        const current = getTodayKey();
-        setTodayKey((prev) => (prev !== current ? current : prev));
+        syncToday();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', syncToday);
 
     return () => {
       clearTimeout(timerId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', syncToday);
     };
   }, []);
 

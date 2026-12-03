@@ -55,6 +55,9 @@ import {
   deleteHabitFromDb,
   saveLogToDb,
   deleteLogFromDb,
+  commitHabitLogBatchToDb,
+  commitMidnightRolloverBatchToDb,
+  migrateSecurityAnswerInDb,
   addHabitBreakToDb,
   updateHabitBreakInDb,
   deleteHabitBreakFromDb,
@@ -209,6 +212,18 @@ interface AppState {
 
   // Reset entire store state on sign out
   resetStore: () => void;
+}
+
+/** Converts an ISO timestamp string to local YYYY-MM-DD key instead of UTC slicing. */
+function isoToLocalDateKey(iso?: string): string | null {
+  if (!iso) return null;
+  try {
+    const d = parseISO(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+    return format(d, 'yyyy-MM-dd');
+  } catch {
+    return iso.slice(0, 10);
+  }
 }
 
 export const DEFAULT_CATEGORY: Category = {
@@ -857,8 +872,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const newTotalXp = Math.max(0, (user.gamification?.totalXp || 0) - xpToDeduct);
       const lvlInfo = levelFromXp(newTotalXp);
       const newMaxHearts = calculateMaxHearts(newTotalXp);
-      const currentHearts = user.gamification?.hearts ?? 5;
-      const newHearts = Math.max(1, Math.min(newMaxHearts, currentHearts));
+      const currentHearts = user.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS;
+      const newHearts = Math.max(0, Math.min(newMaxHearts, Math.round(currentHearts)));
 
       updatedUser = {
         ...user,
@@ -962,7 +977,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
     const oldXp = existingLog.xpEarned || 0;
     const xpDelta = newXp - oldXp;
-    const shouldLock = Boolean(data.lockDay || existingLog.isManualLocked);
+    const shouldLock = Boolean(data.lockDay || (existingLog.isManualLocked && !data.allowUnlock));
 
     const newLog: HabitLog = {
       date: dateKey,
@@ -1052,6 +1067,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       };
     }
 
+    // Capture pre-mutation snapshot for clean rollback on network/batch failure
+    const prevLogs = state.logs;
+    const prevHabits = state.habits;
+    const prevUser = state.user;
+
     // Apply optimistic state immediately so rapid taps never race with Firestore
     set((s) => ({
       logs: {
@@ -1062,11 +1082,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ...(updatedUser ? { user: updatedUser } : {}),
     }));
 
-    // Persist asynchronously to Firestore
-    await saveLogToDb(state.currentUser.uid, logKey, newLog);
-    await updateHabitInDb(state.currentUser.uid, updatedHabit);
-    if (updatedUser) {
-      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    try {
+      await commitHabitLogBatchToDb(state.currentUser.uid, {
+        logKey,
+        log: newLog,
+        habit: updatedHabit,
+        ...(updatedUser ? { user: updatedUser } : {}),
+      });
+    } catch (err) {
+      set({ logs: prevLogs, habits: prevHabits, user: prevUser });
+      throw err;
     }
   },
 
@@ -1133,6 +1158,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       };
     }
 
+    const prevLogs = state.logs;
+    const prevHabits = state.habits;
+    const prevUser = state.user;
+
     set((s) => {
       const nextLogs = { ...s.logs };
       delete nextLogs[logKey];
@@ -1143,10 +1172,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
       };
     });
 
-    await deleteLogFromDb(state.currentUser.uid, logKey);
-    await updateHabitInDb(state.currentUser.uid, updatedHabit);
-    if (updatedUser && updatedUser !== state.user) {
-      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
+    try {
+      await commitHabitLogBatchToDb(state.currentUser.uid, {
+        logKey,
+        deleteLog: true,
+        habit: updatedHabit,
+        ...(updatedUser && updatedUser !== prevUser ? { user: updatedUser } : {}),
+      });
+    } catch (err) {
+      set({ logs: prevLogs, habits: prevHabits, user: prevUser });
+      throw err;
     }
   },
 
@@ -1506,13 +1541,27 @@ export const useAppStore = create<AppState>()((set, get) => ({
     if (!state.currentUser || !habit) return;
     if (habit.frequency?.type === 'JUST_TRACKING') return; // Just Tracking habits are never missed or penalized
 
+    // Store-level date gate matching logHabit
+    const todayKey = getTodayKey();
+    if (dateKey > todayKey) {
+      throw new Error(`Future date (${dateKey}) cannot be marked in advance.`);
+    }
+    if (dateKey < todayKey) {
+      throw new Error(`Past date (${dateKey}) is permanently locked at midnight.`);
+    }
+
     const logKey = `${habitId}_${dateKey}`;
     const existingLog = state.logs[logKey];
     const oldXp = existingLog?.xpEarned || 0;
+    const prevDirectHeartLoss = existingLog?.missedReasonType
+      ? MISS_PENALTIES[existingLog.missedReasonType]?.heartsLost || 0
+      : 0;
 
     // Monthly cap check for genuine excuses (max 3 per month per habit)
     const monthKey = dateKey.substring(0, 7);
-    if (reasonType === 'GENUINE_REASON') {
+    const alreadyExcusedSameDay =
+      existingLog?.missedReasonType === 'GENUINE_REASON' || existingLog?.status === 'EXCUSED';
+    if (reasonType === 'GENUINE_REASON' && !alreadyExcusedSameDay) {
       const usedExcusesThisMonth = getUsedExcusesInMonth(habitId, monthKey, state.logs);
       if (usedExcusesThisMonth >= MISS_PENALTIES.GENUINE_REASON.maxPerMonth) {
         throw new Error('Monthly excuse limit of 3 reached for this habit. Please choose another option.');
@@ -1520,9 +1569,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
 
     const penaltyConfig = MISS_PENALTIES[reasonType];
-    const status: HabitLogStatus = reasonType === 'GENUINE_REASON' ? 'EXCUSED' : reasonType === 'FORGOT_ACCIDENTAL' ? 'MISSED' : 'FAILED';
+    const status: HabitLogStatus =
+      reasonType === 'GENUINE_REASON'
+        ? 'EXCUSED'
+        : reasonType === 'FORGOT_ACCIDENTAL'
+        ? 'MISSED'
+        : 'FAILED';
     const xpEarned = -penaltyConfig.xpPenalty;
-    const heartLoss = penaltyConfig.heartsLost;
+    const directHeartDelta = penaltyConfig.heartsLost - prevDirectHeartLoss;
 
     const xpDelta = xpEarned - oldXp;
 
@@ -1537,57 +1591,18 @@ export const useAppStore = create<AppState>()((set, get) => ({
       loggedAt: new Date().toISOString(),
     };
 
-    await saveLogToDb(state.currentUser.uid, logKey, newLog);
-
     const updatedLogs = {
       ...state.logs,
       [logKey]: newLog,
     };
 
-    const { currentStreak, bestStreak, unlockedChallenges } = computeHabitStreaks(
-      habit,
-      updatedLogs
-    );
+    const updatedHabit = buildHabitWithRecomputedStats(habit, updatedLogs);
 
-    const allCompletedLogs = Object.values(updatedLogs).filter(
-      (l) => l.habitId === habitId && l.status === 'COMPLETED'
-    );
-
-    const timesCompletedThisWeek = allCompletedLogs.filter((l) =>
-      isDateInThisWeek(l.date)
-    ).length;
-    const timesCompletedThisMonth = allCompletedLogs.filter((l) =>
-      isDateInThisMonth(l.date)
-    ).length;
-    const timesCompletedThisYear = allCompletedLogs.filter((l) =>
-      isDateInThisYear(l.date)
-    ).length;
-    const timesCompletedAllTime = allCompletedLogs.length;
-
-    const updatedHabit: Habit = {
-      ...habit,
-      stats: {
-        ...habit.stats,
-        currentStreak,
-        bestStreak,
-        unlockedChallenges,
-        timesCompletedAllTime,
-        timesCompletedThisYear,
-        timesCompletedThisMonth,
-        timesCompletedThisWeek,
-        totalTrackedDays: Object.values(updatedLogs).filter(
-          (l) => l.habitId === habitId
-        ).length,
-      },
-      updatedAt: new Date().toISOString(),
-    };
-
-    await updateHabitInDb(state.currentUser.uid, updatedHabit);
-
+    let updatedUser: UserProfile | undefined;
     if (state.user) {
       const currentPerfectDays = state.user.gamification.perfectDaysCompleted || [];
-      const currentHearts = state.user.gamification.hearts ?? 5;
-      const maxHearts = state.user.gamification.maxHearts ?? 5;
+      const currentHearts = state.user.gamification.hearts ?? GAME_RULES.STARTING_HEARTS;
+      const maxHearts = state.user.gamification.maxHearts ?? GAME_RULES.STARTING_HEARTS;
 
       const {
         extraBonusXp,
@@ -1612,19 +1627,17 @@ export const useAppStore = create<AppState>()((set, get) => ({
         });
       }
 
-      const netXpDrop = Math.max(0, -(xpDelta + extraBonusXp));
+      // Single heart-loss rule per miss: apply delta of direct penalty hearts, plus overflow if XP loss crosses threshold without double-charging
+      const netXpDrop = directHeartDelta === 0 ? Math.max(0, -(xpDelta + extraBonusXp)) : 0;
       const { heartsToDeduct: xpHeartLoss, newLossAccumulator } = calculateHeartLossFromXpDrop(
         netXpDrop,
         state.user.gamification.xpLossTowardsHeart || 0
       );
-      const totalHeartDeduction = heartLoss + xpHeartLoss;
-      const newHearts = Math.max(0, currentHearts - totalHeartDeduction + bonusHeartHealed);
+      const totalHeartDeduction = directHeartDelta + xpHeartLoss;
+      const newHearts = Math.max(0, Math.round(currentHearts - totalHeartDeduction + bonusHeartHealed));
       const newTotalXp = Math.max(0, state.user.gamification.totalXp + xpDelta + extraBonusXp);
 
       const lvlInfo = levelFromXp(newTotalXp);
-      const newLevel = lvlInfo.level;
-      const newLevelTitle = lvlInfo.title;
-
       const newMaxHearts = calculateMaxHearts(newTotalXp);
 
       const missReasonSummary =
@@ -1632,24 +1645,25 @@ export const useAppStore = create<AppState>()((set, get) => ({
           ? `Missed "${habit.name}" (${dateKey})${reasonText ? `: ${reasonText}` : ''}`
           : state.user.gamification.lastHeartLossReason;
 
-      const updatedUser: UserProfile = {
+      updatedUser = {
         ...state.user,
         gamification: {
           ...state.user.gamification,
           hearts: Math.min(newMaxHearts, newHearts),
           maxHearts: newMaxHearts,
           totalXp: newTotalXp,
-          level: newLevel,
-          levelTitle: newLevelTitle,
+          level: lvlInfo.level,
+          levelTitle: lvlInfo.title,
           xpLossTowardsHeart: newLossAccumulator,
           perfectDaysCompleted: updatedPerfectDays,
           ...(missReasonSummary ? { lastHeartLossReason: missReasonSummary } : {}),
         },
       };
-
-      await saveUserProfileToDb(state.currentUser.uid, updatedUser);
-      set({ user: updatedUser });
     }
+
+    const prevLogs = state.logs;
+    const prevHabits = state.habits;
+    const prevUser = state.user;
 
     set((s) => ({
       logs: {
@@ -1657,7 +1671,20 @@ export const useAppStore = create<AppState>()((set, get) => ({
         [logKey]: newLog,
       },
       habits: s.habits.map((h) => (h.id === habitId ? updatedHabit : h)),
+      ...(updatedUser ? { user: updatedUser } : {}),
     }));
+
+    try {
+      await commitHabitLogBatchToDb(state.currentUser.uid, {
+        logKey,
+        log: newLog,
+        habit: updatedHabit,
+        ...(updatedUser ? { user: updatedUser } : {}),
+      });
+    } catch (err) {
+      set({ logs: prevLogs, habits: prevHabits, user: prevUser });
+      throw err;
+    }
   },
 
   addHabitBreak: async (data) => {
@@ -1850,8 +1877,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
         const newTotalXp = Math.max(0, (state.user.gamification.totalXp || 0) - xpRevert);
         const lvlInfo = levelFromXp(newTotalXp);
         const newMaxHearts = calculateMaxHearts(newTotalXp);
-        const currentHearts = state.user.gamification.hearts ?? 5;
-        const newHearts = Math.max(0.1, Math.min(newMaxHearts, Number((currentHearts - heartRevert).toFixed(1))));
+        const currentHearts = state.user.gamification.hearts ?? GAME_RULES.STARTING_HEARTS;
+        const newHearts = Math.max(
+          currentHearts <= 0 ? 0 : 1,
+          Math.min(newMaxHearts, Math.round(currentHearts - heartRevert))
+        );
 
         const updatedUser: UserProfile = {
           ...state.user,
@@ -1874,9 +1904,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return;
     }
 
-    // Daily Completion Reward: +50 XP & +1 Heart healed
-    const dailyXp = 50;
-    const dailyHeartHeal = 1;
+    // Daily Completion Reward from GAME_RULES
+    const dailyXp = GAME_RULES.CHALLENGE_DAILY_XP;
+    const dailyHeartHeal = GAME_RULES.CHALLENGE_DAILY_HEART_HEAL;
 
     const newDayLog: ChallengeDayLog = {
       date: dateKey,
@@ -1899,9 +1929,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const isChallengeNowConquered =
       completedDaysCount >= challenge.targetDays && challenge.status !== 'COMPLETED';
 
-    // Full Challenge Victory Bonus: +(targetDays * 30) XP & Full Health Restore (+2 Hearts)
-    const victoryBonusXp = isChallengeNowConquered ? challenge.targetDays * 30 : 0;
-    const victoryHeartHeal = isChallengeNowConquered ? 2 : 0;
+    // Full Challenge Victory Bonus from GAME_RULES
+    const victoryBonusXp = isChallengeNowConquered
+      ? challenge.targetDays * GAME_RULES.CHALLENGE_VICTORY_BONUS_MULTIPLIER
+      : 0;
+    const victoryHeartHeal = isChallengeNowConquered
+      ? GAME_RULES.CHALLENGE_VICTORY_HEART_HEAL
+      : 0;
 
     const xpGain = (wasAlreadyCompleted ? 0 : dailyXp) + victoryBonusXp;
     const heartGain = (wasAlreadyCompleted ? 0 : dailyHeartHeal) + victoryHeartHeal;
@@ -1924,10 +1958,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const newTotalXp = Math.max(0, (state.user.gamification.totalXp || 0) + xpGain);
       const lvlInfo = levelFromXp(newTotalXp);
       const newMaxHearts = calculateMaxHearts(newTotalXp);
-      const currentHearts = state.user.gamification.hearts ?? 5;
+      const currentHearts = state.user.gamification.hearts ?? GAME_RULES.STARTING_HEARTS;
       const newHearts = isChallengeNowConquered
         ? newMaxHearts
-        : Math.min(newMaxHearts, Number((currentHearts + heartGain).toFixed(1)));
+        : Math.min(newMaxHearts, Math.round(currentHearts + heartGain));
 
       const updatedUser: UserProfile = {
         ...state.user,
@@ -1984,13 +2018,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const existingLogs = challenge.dayLogs || {};
     if (existingLogs[dateKey]?.status === 'FAILED') return;
 
-    // 90% HEALTH DEDUCTION PUNISHMENT!
-    const currentHearts = state.user?.gamification?.hearts ?? 5;
-    const deductedHearts = Number((currentHearts * (GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT / 100)).toFixed(2));
-    let remainingHearts = Number((currentHearts - deductedHearts).toFixed(2));
-    if (remainingHearts < 0.5) {
-      remainingHearts = 0; // Trigger Zero Vitality recovery flow
-    }
+    // 90% HEALTH DEDUCTION PUNISHMENT (strict integer hearts; 0 only when 1 heart remains)
+    const currentHearts = Math.max(0, Math.round(state.user?.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS));
+    const deductedHearts =
+      currentHearts <= 1
+        ? currentHearts
+        : Math.min(
+            currentHearts - 1,
+            Math.max(1, Math.floor(currentHearts * (GAME_RULES.CHALLENGE_FAIL_HEALTH_DEDUCTION_PCT / 100)))
+          );
+    const remainingHearts = Math.max(0, currentHearts - deductedHearts);
     const xpPenalty = GAME_RULES.CHALLENGE_FAIL_XP_PENALTY;
 
     const failedLog: ChallengeDayLog = {
@@ -2060,8 +2097,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
         const newTotalXp = Math.max(0, (user.gamification?.totalXp || 0) - xpToDeduct);
         const lvlInfo = levelFromXp(newTotalXp);
         const newMaxHearts = calculateMaxHearts(newTotalXp);
-        const currentHearts = user.gamification?.hearts ?? 5;
-        const newHearts = Math.max(1, Math.min(newMaxHearts, Number((currentHearts - heartsToDeduct).toFixed(1))));
+        const currentHearts = user.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS;
+        const newHearts = Math.max(
+          currentHearts <= 0 ? 0 : 1,
+          Math.min(newMaxHearts, Math.round(currentHearts - heartsToDeduct))
+        );
 
         updatedUser = {
           ...user,
@@ -2106,7 +2146,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
     if (isMidnightRolloverRunning) return;
     const state = get();
     const { currentUser, user, habits, logs, habitsLoaded, logsLoaded, challengesLoaded } = state;
-    // Wait until all initial snapshots have hydrated and user has completed onboarding
+    // Wait until all initial snapshots have hydrated from server (never run auto-penalties on stale offline cache!)
+    const logsMeta = collectionMetaMap.get('logs');
+    const habitsMeta = collectionMetaMap.get('habits');
     if (
       !currentUser ||
       !user ||
@@ -2114,6 +2156,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       !habitsLoaded ||
       !logsLoaded ||
       !challengesLoaded ||
+      logsMeta?.fromCache === true ||
+      habitsMeta?.fromCache === true ||
       habits.length === 0
     ) {
       return;
@@ -2123,9 +2167,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     try {
     const today = getTodayKey();
     const todayDate = parseISO(today);
-    const lastDeathKey = user.gamification?.lastDeathAt
-      ? user.gamification.lastDeathAt.slice(0, 10)
-      : null;
+    const lastDeathKey = isoToLocalDateKey(user.gamification?.lastDeathAt);
 
     // Also scan challenges: any challenge that finished all target days or past its endDate is completed
     let challengesUpdated = false;
@@ -2165,6 +2207,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     // Scan up to the last 7 past days for missed uncompleted scheduled habits
     const newlyMissedLogs: Record<string, HabitLog> = {};
     const affectedHabitIds = new Set<string>();
+    const missedDayIndices = new Set<number>();
     let totalXpLost = 0;
 
     for (let i = 1; i <= 7; i++) {
@@ -2174,8 +2217,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       for (const h of habits) {
         // Skip archived and "Just Tracking" habits (they never miss or penalize)
         if (h.isArchived || h.frequency?.type === 'JUST_TRACKING') continue;
-        // Never penalize dates before the habit was created/scheduled or before last Sudden Death
-        const createdKey = h.createdAt ? h.createdAt.slice(0, 10) : null;
+        // Never penalize dates before the habit was created/scheduled or before last Sudden Death (using local date keys!)
+        const createdKey = isoToLocalDateKey(h.createdAt);
         const effectiveStart = h.schedule?.startDate || createdKey;
         if (effectiveStart && pastKey < effectiveStart) continue;
         if (lastDeathKey && pastKey <= lastDeathKey) continue;
@@ -2202,6 +2245,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
           newlyMissedLogs[logKey] = missedLog;
           affectedHabitIds.add(h.id);
+          missedDayIndices.add(i);
           totalXpLost += MIDNIGHT_MISSED_HABIT_XP_PENALTY;
         }
       }
@@ -2211,41 +2255,33 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return;
     }
 
-    // Persist new missed logs to Firestore
-    for (const [logKey, mLog] of Object.entries(newlyMissedLogs)) {
-      await saveLogToDb(currentUser.uid, logKey, mLog);
-    }
-
     const mergedLogs = { ...logs, ...newlyMissedLogs };
 
     // Update affected habits' streaks and stats
+    const updatedAffectedHabits: Habit[] = [];
     const updatedHabits = habits.map((h) => {
       if (!affectedHabitIds.has(h.id)) return h;
-      const { currentStreak, bestStreak, unlockedChallenges } = computeHabitStreaks(h, mergedLogs);
-      const updatedH: Habit = {
-        ...h,
-        stats: {
-          ...h.stats,
-          currentStreak,
-          bestStreak,
-          unlockedChallenges,
-          totalTrackedDays: Object.values(mergedLogs).filter((l) => l.habitId === h.id).length,
-        },
-        updatedAt: new Date().toISOString(),
-      };
-      updateHabitInDb(currentUser.uid, updatedH);
+      const updatedH = buildHabitWithRecomputedStats(h, mergedLogs);
+      updatedAffectedHabits.push(updatedH);
       return updatedH;
     });
 
-    // Enforce XP drop and -1 Heart per 350 XP lost
+    // Cap catch-up penalty on multi-day absence so opening the app after travel never surprises with instant Sudden Death
+    const effectiveXpLost =
+      missedDayIndices.size > 1
+        ? Math.min(totalXpLost, GAME_RULES.MAX_ROLLOVER_CATCHUP_XP_PENALTY)
+        : totalXpLost;
+
     const { heartsToDeduct, newLossAccumulator } = calculateHeartLossFromXpDrop(
-      totalXpLost,
+      effectiveXpLost,
       user.gamification.xpLossTowardsHeart || 0
     );
 
-    const currentHearts = user.gamification.hearts ?? 5;
-    const newHearts = Math.max(0, currentHearts - heartsToDeduct);
-    const newTotalXp = Math.max(0, (user.gamification.totalXp || 0) - totalXpLost);
+    const currentHearts = user.gamification.hearts ?? GAME_RULES.STARTING_HEARTS;
+    const rawNewHearts = Math.max(0, currentHearts - heartsToDeduct);
+    const newHearts =
+      missedDayIndices.size > 1 && currentHearts >= 2 ? Math.max(1, rawNewHearts) : rawNewHearts;
+    const newTotalXp = Math.max(0, (user.gamification.totalXp || 0) - effectiveXpLost);
     const lvlInfo = levelFromXp(newTotalXp);
     const newMaxHearts = calculateMaxHearts(newTotalXp);
 
@@ -2271,13 +2307,27 @@ export const useAppStore = create<AppState>()((set, get) => ({
       },
     };
 
-    await saveUserProfileToDb(currentUser.uid, updatedUser);
+    const prevLogs = state.logs;
+    const prevHabits = state.habits;
+    const prevUser = state.user;
 
     set({
       logs: mergedLogs,
       habits: updatedHabits,
       user: updatedUser,
     });
+
+    try {
+      await commitMidnightRolloverBatchToDb(
+        currentUser.uid,
+        newlyMissedLogs,
+        updatedAffectedHabits,
+        updatedUser
+      );
+    } catch (err) {
+      set({ logs: prevLogs, habits: prevHabits, user: prevUser });
+      throw err;
+    }
     } finally {
       isMidnightRolloverRunning = false;
     }
@@ -2317,11 +2367,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
     const validChallengesXp = challenges.reduce((sum, c) => sum + (c.totalXpEarned || 0), 0);
 
     // 4. Welcome base XP
-    const baseWelcomeXp = 150;
+    const baseWelcomeXp = GAME_RULES.WELCOME_XP;
 
     // 5. Perfect days bonus
     const perfectDays = user.gamification?.perfectDaysCompleted || [];
-    const perfectDaysBonusXp = perfectDays.length * 100;
+    const perfectDaysBonusXp = perfectDays.length * GAME_RULES.PERFECT_DAY_XP_BONUS;
 
     // Computed total legitimate XP
     const calculatedLegitXp = Math.max(0, baseWelcomeXp + logsXp + validChallengesXp + perfectDaysBonusXp);
@@ -2331,8 +2381,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const newTotalXp = calculatedLegitXp;
       const lvlInfo = levelFromXp(newTotalXp);
       const newMaxHearts = calculateMaxHearts(newTotalXp);
-      const currentHearts = user.gamification.hearts ?? 5;
-      const newHearts = Math.max(1, Math.min(newMaxHearts, currentHearts));
+      const currentHearts = user.gamification.hearts ?? GAME_RULES.STARTING_HEARTS;
+      const newHearts = Math.max(0, Math.min(newMaxHearts, Math.round(currentHearts)));
 
       const updatedUser: UserProfile = {
         ...user,
@@ -2357,19 +2407,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
     if (!currentUser || !user) return;
     const normalizedAnswer = answer.trim().toLowerCase();
     const { hash, salt } = await hashSecurityAnswer(normalizedAnswer);
-    await saveUserProfileToDb(currentUser.uid, {
-      security: {
-        question: question.trim(),
-        answerHash: hash,
-        salt,
-      },
-    });
+    const trimmedQuestion = question.trim();
+    await migrateSecurityAnswerInDb(currentUser.uid, trimmedQuestion, hash, salt);
     set((state) => ({
       user: state.user
         ? {
             ...state.user,
             security: {
-              question: question.trim(),
+              question: trimmedQuestion,
               answerHash: hash,
               salt,
             },

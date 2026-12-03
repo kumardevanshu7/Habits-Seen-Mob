@@ -22,6 +22,7 @@ let originalOverflow = '';
 // Global stack of open modals for mobile back-gesture support
 interface ModalStackEntry {
   id: string;
+  canClose: () => boolean;
   close: () => void;
   closedByPopState: boolean;
 }
@@ -49,7 +50,7 @@ const scheduleModalHistorySync = () => {
     } else if (targetDepth < historyModalDepth) {
       const toPop = historyModalDepth - targetDepth;
       historyModalDepth = targetDepth;
-      programmaticBackCount++;
+      programmaticBackCount += toPop;
       if (programmaticBackTimer) clearTimeout(programmaticBackTimer);
       programmaticBackTimer = setTimeout(() => {
         programmaticBackCount = 0;
@@ -66,6 +67,7 @@ export const hasOpenModals = (): boolean => {
 export const pushModalToStack = (id: string, close: () => void): (() => void) => {
   const entry: ModalStackEntry = {
     id,
+    canClose: () => true,
     close,
     closedByPopState: false,
   };
@@ -92,14 +94,22 @@ export const closeTopModal = (): boolean => {
 export const isModalHandlingPopState = (): boolean => {
   if (programmaticBackCount > 0) {
     programmaticBackCount--;
-    if (programmaticBackTimer) clearTimeout(programmaticBackTimer);
+    if (programmaticBackCount === 0 && programmaticBackTimer) clearTimeout(programmaticBackTimer);
     return true;
   }
   if (openModalStack.length > 0) {
+    const topModal = openModalStack[openModalStack.length - 1];
+    if (topModal && !topModal.canClose()) {
+      // Busy modal refuses close — restore the popped history entry so stack stays synced
+      window.history.pushState({ ...(window.history.state || {}), modalDepth: historyModalDepth }, '');
+      return true;
+    }
     historyModalDepth = Math.max(0, historyModalDepth - 1);
-    const topModal = openModalStack.pop()!;
-    topModal.closedByPopState = true;
-    topModal.close();
+    openModalStack.pop();
+    if (topModal) {
+      topModal.closedByPopState = true;
+      topModal.close();
+    }
     return true;
   }
   return false;
@@ -117,14 +127,19 @@ export const Modal: React.FC<ModalProps> = ({
   closeOnBackdrop = true,
 }) => {
   const titleId = useId();
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const isBusyRef = useRef(isBusy);
   isBusyRef.current = isBusy;
 
-  // 1. Stack-safe scroll lock + Mobile Back Gesture History Entry
+  // 1. Stack-safe scroll lock, focus save/restore, & Mobile Back Gesture History Entry
   useEffect(() => {
     if (!isOpen) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     if (activeModalCount === 0) {
       originalOverflow = document.body.style.overflow;
@@ -134,6 +149,7 @@ export const Modal: React.FC<ModalProps> = ({
 
     const entry: ModalStackEntry = {
       id: titleId,
+      canClose: () => !isBusyRef.current,
       close: () => {
         if (!isBusyRef.current) {
           onCloseRef.current();
@@ -144,7 +160,20 @@ export const Modal: React.FC<ModalProps> = ({
     openModalStack.push(entry);
     scheduleModalHistorySync();
 
+    // Move initial focus inside dialog surface
+    const focusTimer = setTimeout(() => {
+      const surface = surfaceRef.current;
+      if (!surface) return;
+      if (!surface.contains(document.activeElement)) {
+        const firstFocusable = surface.querySelector<HTMLElement>(
+          'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        );
+        (firstFocusable || surface).focus();
+      }
+    }, 10);
+
     return () => {
+      clearTimeout(focusTimer);
       activeModalCount = Math.max(0, activeModalCount - 1);
       if (activeModalCount === 0) {
         document.body.style.overflow = originalOverflow || '';
@@ -159,20 +188,43 @@ export const Modal: React.FC<ModalProps> = ({
       if (!entry.closedByPopState) {
         scheduleModalHistorySync();
       }
+
+      if (previousFocusRef.current && document.body.contains(previousFocusRef.current)) {
+        previousFocusRef.current.focus();
+      }
     };
   }, [isOpen, titleId]);
 
-  // 2. Escape key handler (only closes the top-most modal in the stack if not busy)
+  // 2. Escape & Tab focus-trap handler (top-most modal only)
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      const topModal = openModalStack[openModalStack.length - 1];
+      if (!topModal || topModal.id !== titleId) return;
+
       if (e.key === 'Escape') {
         if (isBusyRef.current) return;
-        const topModal = openModalStack[openModalStack.length - 1];
-        if (topModal && topModal.id === titleId) {
-          e.stopPropagation();
-          onClose();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && surfaceRef.current) {
+        const focusables = Array.from(
+          surfaceRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
         }
       }
     };
@@ -217,8 +269,10 @@ export const Modal: React.FC<ModalProps> = ({
 
       {/* Modal Surface - Opaque solid background */}
       <div
+        ref={surfaceRef}
+        tabIndex={-1}
         className={clsx(
-          'relative w-full bg-[#f9f7f3] border border-hairline rounded-t-3xl sm:rounded-2xl shadow-2xl z-10 opacity-100',
+          'relative w-full bg-[#f9f7f3] border border-hairline rounded-t-3xl sm:rounded-2xl shadow-2xl z-10 opacity-100 outline-none',
           'max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200',
           maxW[maxWidth]
         )}

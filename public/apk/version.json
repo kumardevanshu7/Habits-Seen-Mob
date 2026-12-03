@@ -1,8 +1,8 @@
 {
-  "versionCode": 18,
-  "versionName": "1.0.18",
+  "versionCode": 19,
+  "versionName": "1.0.19",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Midnight selectedDate sync & past lock in HabitCard, LESS_THAN limit tracking updates, Unlock penalty/heart reversal, iOS Safari select-text & slider/timer debouncing, DayStrip pan/perf & SecurityModal recovery/lockout, Onboarding back/age/consent, Navbar/BottomNav/Splash/Banner polish.",
+  "notes": "Atomic Firestore write batches & rollback, multi-day rollover penalty cap + server-confirmed cache guard + local ISO dates, idempotent single-model heart deduction, integer challenge hearts, OTA pending key & error guards, Modal popstate/focus trap, CustomSelect ARIA, neutral default icon, and local quote index.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-03T04:30:00.000Z"
+  "updatedAt": "2026-12-03T05:00:00.000Z"
 }

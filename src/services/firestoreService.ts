@@ -26,6 +26,7 @@ import {
   UserProfile,
 } from '../types/habit';
 import { cleanFirestoreData } from '../utils/firestoreCleaner';
+import { GAME_RULES } from '../constants/gamification';
 
 export interface ProfileSnapshotMeta {
   exists: boolean;
@@ -179,16 +180,12 @@ export const updateCategoryInDb = async (userId: string, category: Category) => 
 };
 
 export const saveCategoriesOrderToDb = async (userId: string, categories: Category[]) => {
-  try {
-    const batch = writeBatch(db);
-    categories.forEach((cat, index) => {
-      const ref = doc(db, 'users', userId, 'categories', cat.id);
-      batch.set(ref, cleanFirestoreData({ ...cat, order: index }), { merge: true });
-    });
-    await batch.commit();
-  } catch (err) {
-    console.error('saveCategoriesOrderToDb error:', err);
-  }
+  const batch = writeBatch(db);
+  categories.forEach((cat, index) => {
+    const ref = doc(db, 'users', userId, 'categories', cat.id);
+    batch.set(ref, cleanFirestoreData({ ...cat, order: index }), { merge: true });
+  });
+  await batch.commit();
 };
 
 export const deleteCategoryFromDb = async (userId: string, categoryId: string) => {
@@ -263,9 +260,9 @@ export const deleteHabitLogsFromDb = async (userId: string, habitId: string) => 
 };
 
 export const deleteHabitFromDb = async (userId: string, habitId: string) => {
+  await deleteHabitLogsFromDb(userId, habitId);
   const ref = doc(db, 'users', userId, 'habits', habitId);
   await deleteDoc(ref);
-  await deleteHabitLogsFromDb(userId, habitId);
 };
 
 // 4. Daily Logs Sync
@@ -308,6 +305,74 @@ export const saveLogToDb = async (
 export const deleteLogFromDb = async (userId: string, logKey: string) => {
   const ref = doc(db, 'users', userId, 'logs', logKey);
   await deleteDoc(ref);
+};
+
+/**
+ * Atomically commits a habit log change (upsert or delete), updated habit stats,
+ * and optional user profile update in a single Firestore WriteBatch.
+ */
+export const commitHabitLogBatchToDb = async (
+  userId: string,
+  params: {
+    logKey: string;
+    log?: HabitLog;
+    deleteLog?: boolean;
+    habit?: Habit;
+    user?: UserProfile;
+  }
+) => {
+  const batch = writeBatch(db);
+  const now = new Date().toISOString();
+  const logRef = doc(db, 'users', userId, 'logs', params.logKey);
+  if (params.deleteLog) {
+    batch.delete(logRef);
+  } else if (params.log) {
+    batch.set(logRef, cleanFirestoreData(params.log));
+  }
+  if (params.habit) {
+    const habitRef = doc(db, 'users', userId, 'habits', params.habit.id);
+    batch.set(habitRef, cleanFirestoreData({ ...params.habit, updatedAt: now }));
+  }
+  if (params.user) {
+    const userRef = doc(db, 'users', userId);
+    batch.set(userRef, cleanFirestoreData({ ...params.user, updatedAt: now }), { merge: true });
+  }
+  await batch.commit();
+};
+
+/**
+ * Atomically writes all midnight-rollover missed logs, affected habit stats, and user profile penalty.
+ */
+export const commitMidnightRolloverBatchToDb = async (
+  userId: string,
+  newlyMissedLogs: Record<string, HabitLog>,
+  updatedHabits: Habit[],
+  updatedUser: UserProfile
+) => {
+  const logEntries = Object.entries(newlyMissedLogs);
+  const CHUNK_SIZE = 350;
+  for (let i = 0; i < logEntries.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    logEntries.slice(i, i + CHUNK_SIZE).forEach(([logKey, mLog]) => {
+      batch.set(doc(db, 'users', userId, 'logs', logKey), cleanFirestoreData(mLog));
+    });
+    await batch.commit();
+  }
+
+  const metaBatch = writeBatch(db);
+  const now = new Date().toISOString();
+  updatedHabits.forEach((h) => {
+    metaBatch.set(
+      doc(db, 'users', userId, 'habits', h.id),
+      cleanFirestoreData({ ...h, updatedAt: now })
+    );
+  });
+  metaBatch.set(
+    doc(db, 'users', userId),
+    cleanFirestoreData({ ...updatedUser, updatedAt: now }),
+    { merge: true }
+  );
+  await metaBatch.commit();
 };
 
 // 5. Timer Habit Break Sync (Sobriety Chronometers)
@@ -471,11 +536,11 @@ export const resetEntireUserDataInDb = async (userId: string) => {
     suddenDeathHistory: [],
     gamification: {
       level: 1,
-      levelTitle: 'Will Habit Initiate',
+      levelTitle: GAME_RULES.DEFAULT_LEVEL_TITLE,
       totalXp: 0,
       consistencyScore: 0,
-      hearts: 5,
-      maxHearts: 5,
+      hearts: GAME_RULES.STARTING_HEARTS,
+      maxHearts: GAME_RULES.STARTING_HEARTS,
       xpLossTowardsHeart: 0,
       perfectDaysCompleted: [],
     },
@@ -492,13 +557,16 @@ export const purgeActiveDataForSuddenDeathInDb = async (
   updatedUser: UserProfile,
   defaultCategory?: Category
 ) => {
-  await Promise.all([
-    deleteCollectionInChunks(collection(db, 'users', userId, 'habits')),
-    deleteCollectionInChunks(collection(db, 'users', userId, 'logs')),
-    deleteCollectionInChunks(collection(db, 'users', userId, 'categories')),
-    deleteCollectionInChunks(collection(db, 'users', userId, 'habitBreaks')),
-    deleteCollectionInChunks(collection(db, 'users', userId, 'challenges')),
-  ]);
+  const subCols = ['habits', 'logs', 'categories', 'habitBreaks', 'challenges'] as const;
+  for (const subCol of subCols) {
+    const colRef = collection(db, 'users', userId, subCol);
+    try {
+      await deleteCollectionInChunks(colRef, 400, true);
+    } catch {
+      // Fallback to cached docs if offline during sudden death purge
+      await deleteCollectionInChunks(colRef, 400, false);
+    }
+  }
 
   if (defaultCategory) {
     await setDoc(

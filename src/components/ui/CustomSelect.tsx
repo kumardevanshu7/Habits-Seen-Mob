@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -26,6 +26,7 @@ export function CustomSelect<T extends string | number>({
   className,
   placeholder = 'Select an option',
 }: CustomSelectProps<T>) {
+  const selectId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -90,18 +91,25 @@ export function CustomSelect<T extends string | number>({
       onKeyDown={handleKeyDown}
     >
       {label && (
-        <label className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5 ml-1">
+        <label
+          htmlFor={selectId}
+          className="block text-xs font-semibold uppercase tracking-wider text-charcoal mb-1.5 ml-1"
+        >
           {label}
         </label>
       )}
 
       {/* Trigger Button */}
       <button
+        id={selectId}
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-activedescendant={
+          isOpen && highlightedIndex >= 0 ? `${selectId}-opt-${highlightedIndex}` : undefined
+        }
         className={clsx(
           'w-full bg-surface-card text-ink text-sm px-4 py-2.5 h-11 rounded-full border border-hairline',
           'flex items-center justify-between transition-all select-none',
@@ -141,6 +149,7 @@ export function CustomSelect<T extends string | number>({
             const isHighlighted = idx === highlightedIndex;
             return (
               <button
+                id={`${selectId}-opt-${idx}`}
                 type="button"
                 role="option"
                 aria-selected={isSelected}

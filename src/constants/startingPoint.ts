@@ -40,10 +40,10 @@ export const ANIME_CONSISTENCY_QUOTES: AnimeQuote[] = [
     translation: 'Apni limits ko piche chhodo. Consistency roz chupchap aane ka naam hai.',
   },
   {
-    quote: 'Even the tallest mountain begins with small grains of dust. Stand firm. 11th November is your permanent line in the sand.',
+    quote: 'Even the tallest mountain begins with small grains of dust. Stand firm — every day forward is your permanent line in the sand.',
     author: 'Jiraiya',
-    anime: 'Naruto',
-    translation: 'Badi manzil chote chote kankad jod kar banti hai. Ab dobara restart nahi karna.',
+    anime: 'Naruto (Inspired)',
+    translation: 'Badi manzil chote chote kankad jod kar banti hai. Har naya din aage badhne ki pakki lakeer hai.',
   },
   {
     quote: 'Not everyone who works hard is rewarded, but everyone who succeeds has worked hard every single day without fail.',
@@ -83,10 +83,13 @@ export function getDaysSinceStartingPoint(targetDateStr = STARTING_POINT_CONFIG.
 }
 
 /**
- * Returns index for the quote of the day
+ * Returns index for the quote of the day using the user's local calendar day
  */
 export function getDailyAnimeQuoteIndex(): number {
-  return Math.floor(Date.now() / (1000 * 60 * 60 * 24)) % ANIME_CONSISTENCY_QUOTES.length;
+  const localDayNumber = Math.floor(
+    (Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000
+  );
+  return Math.abs(localDayNumber) % ANIME_CONSISTENCY_QUOTES.length;
 }
 
 /**

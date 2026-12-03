@@ -408,53 +408,68 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
       pendingBundleId: null,
     });
 
-    const res = await downloadLiveUpdate(
-      updateInfo.bundleUrl,
-      updateInfo.version,
-      updateInfo.checksum,
-      (details) => {
+    try {
+      const res = await downloadLiveUpdate(
+        updateInfo.bundleUrl,
+        updateInfo.version,
+        updateInfo.checksum,
+        (details) => {
+          set({
+            downloadProgress: details.percent,
+            downloadStageText: formatProgressLabel(details),
+          });
+        }
+      );
+
+      if (res.success) {
+        saveStoredPendingOta({
+          bundleId: res.bundleId,
+          version: updateInfo.version,
+          commitSha: extractCommitFromVersion(updateInfo.version),
+        });
+        const diag = await getNativeOtaDiagnostics().catch(() => get().diagnostics);
         set({
-          downloadProgress: details.percent,
-          downloadStageText: formatProgressLabel(details),
+          diagnostics: diag,
+          updateStatus: 'ready-to-restart',
+          dialogState: 'hidden',
+          downloadProgress: 100,
+          downloadStageText: 'Ready to restart!',
+          pendingBundleId: res.bundleId || null,
+          isRestartModalOpen: true,
+        });
+      } else {
+        set({
+          updateStatus: 'available',
+          dialogState: 'update-available',
+          downloadStageText: '',
+          updateError:
+            res.error || 'Web bundle failed. Tap Download & Install APK instead.',
         });
       }
-    );
-
-    if (res.success) {
-      saveStoredPendingOta({
-        bundleId: res.bundleId,
-        version: updateInfo.version,
-        commitSha: extractCommitFromVersion(updateInfo.version),
-      });
-      const diag = await getNativeOtaDiagnostics().catch(() => get().diagnostics);
-      set({
-        diagnostics: diag,
-        updateStatus: 'ready-to-restart',
-        dialogState: 'hidden',
-        downloadProgress: 100,
-        downloadStageText: 'Ready to restart!',
-        pendingBundleId: res.bundleId || null,
-        isRestartModalOpen: true,
-      });
-    } else {
+    } catch (err: any) {
       set({
         updateStatus: 'available',
         dialogState: 'update-available',
         downloadStageText: '',
         updateError:
-          res.error || 'Web bundle failed. Tap Download & Install APK instead.',
+          err?.message || 'Web bundle failed unexpectedly. Tap Download & Install APK instead.',
       });
     }
   },
 
   cancelDownload: async () => {
-    await cancelLiveDownload();
-    set({
-      updateStatus: get().updateInfo?.hasUpdate ? 'available' : 'idle',
-      dialogState: get().updateInfo?.hasUpdate ? 'update-available' : 'hidden',
-      downloadProgress: 0,
-      downloadStageText: '',
-    });
+    try {
+      await cancelLiveDownload();
+    } catch {
+      // Ensure local state always recovers even if native plugin rejects cancellation
+    } finally {
+      set({
+        updateStatus: get().updateInfo?.hasUpdate ? 'available' : 'idle',
+        dialogState: get().updateInfo?.hasUpdate ? 'update-available' : 'hidden',
+        downloadProgress: 0,
+        downloadStageText: '',
+      });
+    }
   },
 
   restartToApply: async () => {

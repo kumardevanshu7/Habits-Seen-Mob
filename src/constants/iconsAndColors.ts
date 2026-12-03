@@ -131,6 +131,8 @@ export interface IconOption {
 }
 
 export const CATEGORY_ICONS: IconOption[] = [
+  // Neutral default fallback icon first so unknown icon IDs never show Candy
+  { id: 'layout-grid', label: 'General / Miscellaneous', category: 'others', icon: LayoutGrid },
   // ==========================================
   // 1. SWEETS & SUGAR (Requested by user)
   // ==========================================
@@ -256,7 +258,6 @@ export const CATEGORY_ICONS: IconOption[] = [
   { id: 'compass', label: 'Life Direction & Exploration', category: 'others', icon: Compass },
   { id: 'crosshair', label: 'Precision Targets', category: 'others', icon: Crosshair },
   { id: 'package', label: 'Deliveries & Logistics', category: 'others', icon: Package },
-  { id: 'layout-grid', label: 'General / Miscellaneous', category: 'others', icon: LayoutGrid },
 ];
 
 // 20 Curated, Ultra-Distinct, High-Contrast Vibrant Colors (Carefully balanced across the entire color wheel)

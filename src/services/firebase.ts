@@ -218,17 +218,21 @@ export const flushPendingCloudWrites = async (timeoutMs: number = 6000): Promise
  */
 export const wipeLocalFirestoreAndCaches = async (): Promise<void> => {
   try {
-    const preserveOtaNotice = localStorage.getItem('hs_pending_ota_install');
+    const preserveOtaInstall = localStorage.getItem('hs_pending_ota_install');
+    const preserveOtaV1 = localStorage.getItem('hs_pending_ota_v1');
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k !== 'hs_pending_ota_install') {
+      if (k && k !== 'hs_pending_ota_install' && k !== 'hs_pending_ota_v1') {
         keysToRemove.push(k);
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
-    if (preserveOtaNotice) {
-      localStorage.setItem('hs_pending_ota_install', preserveOtaNotice);
+    if (preserveOtaInstall) {
+      localStorage.setItem('hs_pending_ota_install', preserveOtaInstall);
+    }
+    if (preserveOtaV1) {
+      localStorage.setItem('hs_pending_ota_v1', preserveOtaV1);
     }
   } catch {}
 

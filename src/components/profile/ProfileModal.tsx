@@ -951,11 +951,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             <a
               href={APP_CONFIG.feedbackFormUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={APP_CONFIG.feedbackFormUrl.startsWith('http') ? '_blank' : undefined}
+              rel={APP_CONFIG.feedbackFormUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
               className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-surface-bone hover:bg-stone/20 text-ink text-xs font-bold border border-hairline transition-all active:scale-98"
             >
-              <span>Submit Google Form</span>
+              <span>{APP_CONFIG.feedbackFormUrl.startsWith('mailto:') ? 'Email Bug Report / Feedback' : 'Submit Feedback Form'}</span>
               <ExternalLink size={13} />
             </a>
           </div>
