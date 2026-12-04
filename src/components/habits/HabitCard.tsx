@@ -13,6 +13,8 @@ import {
   Calendar,
   Link2,
   CheckSquare,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import clsx from 'clsx';
 import confetti from 'canvas-confetti';
@@ -30,7 +32,7 @@ interface HabitCardProps {
   dateKey: string;
   onOpenDetails: (habit: Habit) => void;
   onEdit?: (habit: Habit) => void;
-  variant?: 'grid' | 'list';
+  variant?: 'grid' | 'list' | 'hori';
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   isFirst?: boolean;
@@ -479,7 +481,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         className={clsx(
           'group relative transition-all duration-200 border cursor-pointer select-none active:scale-[0.99]',
           variant === 'grid'
-            ? 'rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between h-full'
+            ? 'rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between aspect-square overflow-hidden'
+            : variant === 'hori'
+            ? 'rounded-2xl px-3 py-2 flex items-center justify-between gap-2 overflow-hidden'
             : 'rounded-3xl p-4 sm:p-5 flex flex-col',
           isCompleted
             ? 'bg-[#f4f6fa]/60 border-emerald-200/60'
@@ -487,24 +491,149 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         )}
       >
         {lockedNotice && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-[10px] font-bold px-3 py-1 rounded-full shadow-lg border border-white/20 whitespace-nowrap">
+          <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-lg border border-white/20 whitespace-nowrap">
             {lockedNotice}
           </div>
         )}
 
-        {/* -------------------- GRID VIEW (COMPACT 2-COLUMN TILE) -------------------- */}
-        {variant === 'grid' ? (
+        {variant === 'hori' ? (
+          /* -------------------- HORI VIEW (MINIMAL HORIZONTAL LINE) -------------------- */
           <>
-            <div>
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="w-7 h-7 rounded-lg bg-zinc-100 text-zinc-800 flex items-center justify-center shrink-0 border border-zinc-200/60">
+                <CategoryIcon size={14} strokeWidth={2.2} />
+              </div>
+              <h3
+                className={clsx(
+                  'font-display font-bold text-xs sm:text-sm text-zinc-900 tracking-tight truncate min-w-0 flex-1',
+                  isCompleted && 'line-through text-zinc-400'
+                )}
+                title={habit.name}
+              >
+                {habit.name}
+              </h3>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-bold">
+                <Flame size={10} className="text-amber-500 fill-amber-500" />
+                <span>{currentStreak}d</span>
+              </span>
+
+              {habit.type === 'YES_NO' ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleYesNo();
+                  }}
+                  className={clsx(
+                    'w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-2xs shrink-0',
+                    isCompleted
+                      ? 'bg-emerald-500 text-white cursor-default'
+                      : 'bg-zinc-900 text-white hover:bg-zinc-700 active:scale-90'
+                  )}
+                  title={isCompleted ? 'Done' : 'Mark done'}
+                  aria-label={isCompleted ? 'Completed' : 'Mark habit completed'}
+                >
+                  <Check size={13} strokeWidth={2.75} />
+                </button>
+              ) : habit.type === 'NUMERIC' && numericOperator !== 'LESS_THAN' ? (
+                <div
+                  className={clsx(
+                    'inline-flex items-center gap-1 rounded-full px-1 h-7 border text-[11px] font-mono font-bold',
+                    isCompleted
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-zinc-100 border-zinc-200/80 text-zinc-800'
+                  )}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleCommitNumeric(Math.max(0, currentNum - 1))}
+                    disabled={isNumericLocked || currentNum <= 0}
+                    className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-white disabled:opacity-35"
+                    aria-label="Decrease value"
+                  >
+                    <Minus size={11} strokeWidth={2.5} />
+                  </button>
+                  <span className="px-0.5 tabular-nums">
+                    {numericOperator === 'ANY_VALUE' ? currentNum : `${currentNum}/${numericGoal}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCommitNumeric(currentNum + 1)}
+                    disabled={isNumericLocked}
+                    className={clsx(
+                      'w-5 h-5 rounded-full flex items-center justify-center text-white disabled:opacity-40',
+                      isCompleted ? 'bg-emerald-600' : 'bg-zinc-900 hover:bg-zinc-700'
+                    )}
+                    aria-label="Increase value"
+                  >
+                    {isNumericLocked ? <Check size={10} strokeWidth={3} /> : <Plus size={11} strokeWidth={2.5} />}
+                  </button>
+                </div>
+              ) : (
+                <span
+                  className={clsx(
+                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold',
+                    isCompleted
+                      ? 'bg-emerald-500 text-white'
+                      : progressPercent > 0
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-zinc-100 text-zinc-600'
+                  )}
+                >
+                  {isCompleted && <Check size={10} strokeWidth={3} />}
+                  <span>
+                    {isCompleted
+                      ? 'Done'
+                      : habit.type === 'NUMERIC'
+                      ? `${currentNum}/<${numericGoal}`
+                      : habit.type === 'TIMER'
+                      ? `${formatTimerClock(currentTimerSecs)}`
+                      : multiBadgeLabel}
+                  </span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsOptionsMenuOpen(true);
+                }}
+                className="w-6 h-6 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-800 flex items-center justify-center transition-colors shrink-0"
+                title="Habit Options"
+              >
+                <MoreVertical size={14} />
+              </button>
+            </div>
+
+            {/* Subtle 2px progress line */}
+            <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-100 pointer-events-none">
+              <div
+                className={clsx(
+                  'h-full transition-all duration-300',
+                  isCompleted ? 'bg-emerald-500' : progressPercent > 50 ? 'bg-[#cbbafd]' : 'bg-amber-300'
+                )}
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </>
+        ) : variant === 'grid' ? (
+          /* -------------------- GRID VIEW (COMPACT 2-COLUMN SQUARE TILE) -------------------- */
+          <>
+            <div className="min-h-0 flex flex-col flex-1">
               {/* TOP ROW: CATEGORY ICON + PRIORITY + OPTIONS MENU */}
-              <div className="flex items-center justify-between gap-1.5 mb-2">
-                <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-800 flex items-center justify-center shrink-0 border border-zinc-200/60 shadow-2xs">
-                  <CategoryIcon size={16} strokeWidth={2.2} />
+              <div className="flex items-center justify-between gap-1 mb-1.5 shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-zinc-100 text-zinc-800 flex items-center justify-center shrink-0 border border-zinc-200/60">
+                  <CategoryIcon size={14} strokeWidth={2.2} />
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <span className={clsx('inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold', priorityBg)}>
-                    <Flag size={9} className="fill-current" />
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <span className={clsx('inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold', priorityBg)}>
+                    <Flag size={8} className="fill-current" />
                     {priorityLabel}
                   </span>
 
@@ -514,18 +643,18 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                       e.stopPropagation();
                       setIsOptionsMenuOpen(true);
                     }}
-                    className="w-7 h-7 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-800 flex items-center justify-center transition-colors shrink-0"
+                    className="w-6 h-6 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-800 flex items-center justify-center transition-colors shrink-0"
                     title="Habit Options"
                   >
-                    <MoreVertical size={14} />
+                    <MoreVertical size={13} />
                   </button>
                 </div>
               </div>
 
-              {/* TITLE */}
+              {/* TITLE + CATEGORY DOT */}
               <h3
                 className={clsx(
-                  'font-display font-bold text-xs sm:text-sm text-zinc-900 tracking-tight line-clamp-2 leading-snug mb-1.5 min-h-[2rem]',
+                  'font-display font-bold text-xs sm:text-sm text-zinc-900 tracking-tight truncate leading-tight shrink-0',
                   isCompleted && 'line-through text-zinc-400'
                 )}
                 title={habit.name}
@@ -533,67 +662,80 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 {habit.name}
               </h3>
 
-              {/* CATEGORY & HABIT TYPE BADGES */}
-              <div className="mb-2 flex items-center gap-1.5 flex-wrap">
-                {category && (
+              {category && (
+                <div className="mt-0.5 mb-1.5 flex items-center gap-1 min-w-0 shrink-0">
                   <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
-                    style={{
-                      backgroundColor: `${category.color || '#6366f1'}15`,
-                      color: category.color || '#6366f1',
-                      borderColor: `${category.color || '#6366f1'}35`,
-                    }}
-                  >
-                    <span
-                      className="w-1 h-1 rounded-full shrink-0"
-                      style={{ backgroundColor: category.color || '#6366f1' }}
-                    />
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: category.color || '#6366f1' }}
+                  />
+                  <span className="text-[10px] font-semibold text-zinc-500 truncate">
                     {category.name}
                   </span>
-                )}
-
-                {habit.type === 'PAIR' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800">
-                    <Link2 size={9} />
-                    {multiBadgeLabel}
-                  </span>
-                )}
-
-                {habit.type === 'CHECKLIST' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    <CheckSquare size={9} />
-                    {multiBadgeLabel}
-                  </span>
-                )}
-              </div>
-
-              {habit.type === 'PAIR' && pairList.length > 0 && (
-                <div className="mb-2.5">
-                  <PairSlotsGroup
-                    pairs={pairList}
-                    completedSlotIds={completedPairSlots}
-                    onToggleSlot={handleTogglePairSlot}
-                    readOnly={isDateLocked || isCompleted}
-                    compact
-                  />
                 </div>
               )}
 
-              {habit.type === 'CHECKLIST' && checklistItems.length > 0 && (
-                <div className="mb-2.5">
-                  <ChecklistPartsGroup
-                    items={checklistItems}
-                    completedItemIds={completedChecklistIds}
-                    onToggleItem={handleToggleChecklistItem}
-                    showStarBadges={habit.config.checklist?.successCondition === 'STARRED_ONLY'}
-                    readOnly={isDateLocked || isCompleted}
-                    compact
-                  />
-                </div>
-              )}
+              {/* COMPACT INTERACTIVE MIDDLE CONTROLS INSIDE SQUARE BOX */}
+              <div className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
+                {habit.type === 'PAIR' && pairList.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1 max-h-[54px] overflow-y-auto no-scrollbar">
+                    {pairList.flatMap((pair, pIdx) => [
+                      { id: `${pair.id}:left`, title: pair.leftTitle || `L${pIdx + 1}` },
+                      { id: `${pair.id}:right`, title: pair.rightTitle || `R${pIdx + 1}` },
+                    ]).map((slot) => {
+                      const done = completedPairSlots.includes(slot.id);
+                      return (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          disabled={isDateLocked || isCompleted}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleTogglePairSlot(slot.id);
+                          }}
+                          className={clsx(
+                            'px-1.5 py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-between gap-1 min-w-0 transition-all',
+                            done
+                              ? 'bg-emerald-500 border-emerald-600 text-white'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-emerald-50/70'
+                          )}
+                        >
+                          <span className="truncate">{slot.title}</span>
+                          {done && <Check size={9} strokeWidth={3} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-              {habit.type === 'NUMERIC' && (
-                <div className="mb-2.5">
+                {habit.type === 'CHECKLIST' && checklistItems.length > 0 && (
+                  <div className="space-y-1 max-h-[56px] overflow-y-auto no-scrollbar pr-0.5">
+                    {checklistItems.map((item, idx) => {
+                      const done = completedChecklistIds.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={isDateLocked || isCompleted}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleChecklistItem(item.id);
+                          }}
+                          className={clsx(
+                            'w-full px-1.5 py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-between gap-1 min-w-0 transition-all text-left',
+                            done
+                              ? 'bg-emerald-500 border-emerald-600 text-white'
+                              : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-emerald-50/70'
+                          )}
+                        >
+                          <span className="truncate">{idx + 1}. {item.text}</span>
+                          {done && <Check size={9} strokeWidth={3} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {habit.type === 'NUMERIC' && (
                   <NumericCounterControl
                     value={currentNum}
                     hasLogged={dayLog?.valueNumeric !== undefined}
@@ -607,11 +749,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     onLockDay={handleLockDay}
                     onLockedAttempt={handleLockedAttempt}
                   />
-                </div>
-              )}
+                )}
 
-              {habit.type === 'TIMER' && (
-                <div className="mb-2.5">
+                {habit.type === 'TIMER' && (
                   <TimerTrackerControl
                     loggedSeconds={currentTimerSecs}
                     hasLogged={dayLog?.valueTimerSeconds !== undefined}
@@ -624,13 +764,13 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                     onLockDay={handleLockDay}
                     onLockedAttempt={handleLockedAttempt}
                   />
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
-            <div>
+            <div className="pt-1.5 shrink-0">
               {/* PROGRESS BAR */}
-              <div className="w-full bg-zinc-100 rounded-full h-1.5 mb-2.5 overflow-hidden p-0.5 border border-zinc-200/40">
+              <div className="w-full bg-zinc-100 rounded-full h-1 mb-1.5 overflow-hidden">
                 <div
                   className={clsx(
                     'h-full rounded-full transition-all duration-500',
@@ -641,16 +781,16 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               </div>
 
               {/* BOTTOM ROW: STREAK PILL + CHECK / STATUS ACTION */}
-              <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-bold shrink-0">
-                  <Flame size={11} className="text-amber-500 fill-amber-500" />
+              <div className="flex items-center justify-between gap-1">
+                <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 text-[10px] font-bold shrink-0">
+                  <Flame size={10} className="text-amber-500 fill-amber-500" />
                   <span>{currentStreak > 0 ? `${currentStreak}d` : '0d'}</span>
                 </div>
 
                 {habit.type === 'PAIR' || habit.type === 'CHECKLIST' ? (
                   <span
                     className={clsx(
-                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0',
+                      'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0',
                       isCompleted
                         ? 'bg-emerald-500 text-white'
                         : (habit.type === 'PAIR' ? completedPairSlots.length : completedChecklistIds.length) > 0
@@ -658,17 +798,13 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                         : 'bg-zinc-100 text-zinc-600'
                     )}
                   >
-                    {isCompleted && <Check size={10} strokeWidth={3} />}
-                    <span>
-                      {isCompleted
-                        ? 'Done'
-                        : `${progressPercent}% (${multiBadgeLabel})`}
-                    </span>
+                    {isCompleted && <Check size={9} strokeWidth={3} />}
+                    <span>{isCompleted ? 'Done' : multiBadgeLabel}</span>
                   </span>
                 ) : habit.type === 'NUMERIC' ? (
                   <span
                     className={clsx(
-                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0',
+                      'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0',
                       isCompleted
                         ? 'bg-emerald-500 text-white'
                         : currentNum > 0 || dayLog?.valueNumeric !== undefined
@@ -676,16 +812,12 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                         : 'bg-zinc-100 text-zinc-600'
                     )}
                   >
-                    {isCompleted && <Check size={10} strokeWidth={3} />}
+                    {isCompleted && <Check size={9} strokeWidth={3} />}
                     <span>
                       {isCompleted
                         ? canModifyNumericAfterComplete && currentNum > numericGoal
                           ? `Done · ${currentNum}`
                           : 'Done'
-                        : numericOperator === 'LESS_THAN' && currentNum >= numericGoal
-                        ? `Over (${currentNum}/${numericGoal})`
-                        : numericOperator === 'EXACTLY' && currentNum > numericGoal
-                        ? `Over (${currentNum}/${numericGoal})`
                         : numericOperator === 'ANY_VALUE'
                         ? `${currentNum}`
                         : `${currentNum}/${numericGoal}`}
@@ -694,7 +826,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 ) : habit.type === 'TIMER' ? (
                   <span
                     className={clsx(
-                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0',
+                      'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0',
                       isCompleted
                         ? 'bg-emerald-500 text-white'
                         : currentTimerSecs > 0
@@ -702,10 +834,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                         : 'bg-zinc-100 text-zinc-600'
                     )}
                   >
-                    {isCompleted && <Check size={10} strokeWidth={3} />}
-                    <span>
-                      {isCompleted ? 'Done' : `${progressPercent}%`}
-                    </span>
+                    {isCompleted && <Check size={9} strokeWidth={3} />}
+                    <span>{isCompleted ? 'Done' : `${progressPercent}%`}</span>
                   </span>
                 ) : (
                   <button
@@ -715,14 +845,14 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                       handleToggleYesNo();
                     }}
                     className={clsx(
-                      'w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-xs shrink-0',
+                      'w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center transition-all shadow-xs shrink-0',
                       isCompleted
                         ? 'bg-emerald-500 text-white cursor-default'
                         : 'bg-zinc-900 text-white hover:bg-zinc-700 active:scale-90'
                     )}
                     title={isCompleted ? 'Done' : 'Mark done'}
                   >
-                    <Check size={14} strokeWidth={2.5} />
+                    <Check size={13} strokeWidth={2.5} />
                   </button>
                 )}
               </div>

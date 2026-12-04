@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "1.0.23",
+  "versionCode": 24,
+  "versionName": "1.0.24",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Enforce crisp dark Android status-bar icons over HabitSeen light header, replace native window.confirm in ChallengesView with in-app Modal confirmations, and show exact integer heart penalties.",
+  "notes": "Revert all positive earned XP and orphaned Perfect Day bonus on personal habit delete (archived habits keep all XP), fix true 2-column square Grid layout on mobile, preserve List layout, and add minimal horizontal Hori view.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-03T11:15:00.000Z"
+  "updatedAt": "2026-12-04T23:20:00.000Z"
 }

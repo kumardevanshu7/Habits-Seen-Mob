@@ -21,6 +21,7 @@ import {
   CheckCheck,
   LayoutGrid,
   List,
+  Rows3,
   Sparkles,
   ArrowLeftRight,
   ChevronLeft,
@@ -84,15 +85,15 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
     onSelectCategory?.(catId);
   };
 
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'hori'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('habitseen_view_mode');
-      if (saved === 'grid' || saved === 'list') return saved;
+      if (saved === 'grid' || saved === 'list' || saved === 'hori') return saved;
     }
-    return 'list'; // Default is Horizontal List per Pic 9
+    return 'list'; // Default is Rich List View
   });
 
-  const handleSetViewMode = (mode: 'grid' | 'list') => {
+  const handleSetViewMode = (mode: 'grid' | 'list' | 'hori') => {
     setViewMode(mode);
     try {
       localStorage.setItem('habitseen_view_mode', mode);
@@ -934,19 +935,19 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
           </span>
 
           {!isJustTrackingMode && (
-            <div className="flex items-center bg-surface-card p-1 rounded-full border border-hairline shadow-2xs">
+            <div className="flex items-center bg-surface-card p-1 rounded-full border border-hairline shadow-2xs shrink-0">
               <button
                 type="button"
                 onClick={() => handleSetViewMode('grid')}
                 className={clsx(
-                  'flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold transition-all',
+                  'flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all cursor-pointer',
                   viewMode === 'grid'
                     ? 'bg-ink text-white shadow-2xs'
                     : 'text-charcoal hover:text-ink'
                 )}
-                title="Grid View"
+                title="2-Column Square Grid View"
               >
-                <LayoutGrid size={13} />
+                <LayoutGrid size={12} />
                 <span>Grid</span>
               </button>
 
@@ -954,15 +955,30 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
                 type="button"
                 onClick={() => handleSetViewMode('list')}
                 className={clsx(
-                  'flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold transition-all',
+                  'flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all cursor-pointer',
                   viewMode === 'list'
                     ? 'bg-ink text-white shadow-2xs'
                     : 'text-charcoal hover:text-ink'
                 )}
-                title="Horizontal List View"
+                title="Detailed List View"
               >
-                <List size={13} />
+                <List size={12} />
                 <span>List</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('hori')}
+                className={clsx(
+                  'flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all cursor-pointer',
+                  viewMode === 'hori'
+                    ? 'bg-ink text-white shadow-2xs'
+                    : 'text-charcoal hover:text-ink'
+                )}
+                title="Minimal Horizontal Line View"
+              >
+                <Rows3 size={12} />
+                <span>Hori</span>
               </button>
             </div>
           )}
@@ -1088,7 +1104,9 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
         <div
           className={clsx(
             viewMode === 'grid'
-              ? 'grid grid-cols-2 gap-2.5 sm:gap-3.5'
+              ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5 items-stretch'
+              : viewMode === 'hori'
+              ? 'flex flex-col gap-1.5 sm:gap-2'
               : 'flex flex-col gap-3 sm:gap-3.5'
           )}
         >
@@ -1100,8 +1118,7 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
               onTouchMove={handleHabitTouchMove}
               onTouchEnd={handleHabitTouchEnd}
               className={clsx(
-                viewMode === 'grid' ? 'h-full flex flex-col' : '',
-                viewMode === 'grid' && (habit.type === 'PAIR' || habit.type === 'CHECKLIST') && 'col-span-2',
+                viewMode === 'grid' ? 'w-full' : '',
                 touchDraggingHabitId === habit.id && 'opacity-60 scale-[1.02] shadow-xl z-20'
               )}
             >

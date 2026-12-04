@@ -297,7 +297,7 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
               <div className="flex-1">
                 <span className="block font-bold">Delete Habit</span>
                 <span className="block text-xs text-rose-600 font-normal">
-                  Permanently remove this habit and all history
+                  Permanently delete habit, history &amp; its earned XP
                 </span>
               </div>
             </button>
@@ -324,8 +324,9 @@ export const HabitActionsModal: React.FC<HabitActionsModalProps> = ({
           <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200 text-rose-800 flex items-start gap-3">
             <AlertTriangle size={20} className="shrink-0 text-rose-600 mt-0.5" />
             <p className="text-sm">
-              Are you sure you want to permanently delete <strong>{habit.name}</strong>? This action
-              cannot be undone.
+              Are you sure you want to permanently delete <strong>{habit.name}</strong>? All history
+              and XP points earned from this habit will also be removed (to keep earned XP, archive it
+              instead). This action cannot be undone.
             </p>
           </div>
           <div className="flex gap-2">

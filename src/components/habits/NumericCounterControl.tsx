@@ -167,7 +167,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
             onClick={(e) => handleAdjust(-1, e)}
             disabled={activeDisplayValue <= 0 && !isLocked}
             className={clsx(
-              'w-7 h-7 rounded-xl border flex items-center justify-center transition-all shrink-0',
+              'w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl border flex items-center justify-center transition-all shrink-0',
               isMinusAtFloor
                 ? 'bg-white/60 border-zinc-200/60 text-zinc-400 cursor-default'
                 : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100 active:scale-90 disabled:opacity-35'
@@ -220,14 +220,14 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
           )}
 
           {isLessThanMode && !isLocked ? (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               <button
                 type="button"
                 onClick={(e) => handleAdjust(1, e)}
-                className="w-7 h-7 rounded-xl bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 active:scale-90 flex items-center justify-center transition-all"
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-white border border-zinc-200 text-zinc-800 hover:bg-zinc-100 active:scale-90 flex items-center justify-center transition-all"
                 aria-label="Increase value"
               >
-                <Plus size={12} strokeWidth={2.5} />
+                <Plus size={11} strokeWidth={2.5} />
               </button>
               <button
                 type="button"
@@ -239,7 +239,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
                   }
                   onCommitValue(latestValRef.current);
                 }}
-                className="px-2 h-7 rounded-xl bg-zinc-900 text-white text-[10px] font-bold hover:bg-zinc-800 active:scale-95"
+                className="px-1.5 sm:px-2 h-6 sm:h-7 rounded-lg sm:rounded-xl bg-zinc-900 text-white text-[9px] sm:text-[10px] font-bold hover:bg-zinc-800 active:scale-95"
               >
                 Log
               </button>
@@ -249,7 +249,7 @@ export const NumericCounterControl: React.FC<NumericCounterControlProps> = ({
               type="button"
               onClick={(e) => handleAdjust(1, e)}
               className={clsx(
-                'w-7 h-7 rounded-xl flex items-center justify-center transition-all shrink-0 shadow-2xs',
+                'w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl flex items-center justify-center transition-all shrink-0 shadow-2xs',
                 isLocked
                   ? 'bg-emerald-500 text-white cursor-default'
                   : showCompletedCheckIcon

@@ -18,6 +18,7 @@ import {
   isDateInThisMonth,
   isDateInThisYear,
   isHabitDueOnDate,
+  getDueHabitsForDate,
 } from '../utils/dateMath';
 import { parseISO, addDays, format, startOfWeek, endOfWeek, subWeeks, subMonths, startOfMonth, endOfMonth } from 'date-fns';
 import confetti from 'canvas-confetti';
@@ -852,28 +853,53 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   deleteHabit: async (id) => {
     const { currentUser, habits, logs, user } = get();
+    const targetHabit = habits.find((h) => h.id === id);
+    if (!targetHabit) return;
 
-    // 1. Calculate XP earned from this habit's logs to deduct
+    // 1. Sum all positive XP earned from this habit's logs (negative miss penalties must not shield earned points)
     const habitLogs = Object.values(logs).filter((l) => l.habitId === id);
-    const xpToDeduct = habitLogs.reduce((sum, l) => sum + (l.xpEarned || 0), 0);
+    const earnedLogXp = habitLogs.reduce(
+      (sum, l) => sum + (l.xpEarned && l.xpEarned > 0 ? l.xpEarned : 0),
+      0
+    );
 
-    // 2. Delete habit and its logs from DB
-    if (currentUser) {
-      await deleteHabitFromDb(currentUser.uid, id);
-    }
-
+    const remainingHabits = habits.filter((h) => h.id !== id);
     const filteredLogs = Object.fromEntries(
       Object.entries(logs).filter(([_, l]) => l.habitId !== id)
     );
 
-    // 3. Revert XP and adjust Hearts & Level
+    // 2. Remove any Perfect Day bonus dates that had no remaining due habits after deleting this habit
+    const currentPerfectDays = user?.gamification?.perfectDaysCompleted || [];
+    const survivingPerfectDays = currentPerfectDays.filter((dKey) => {
+      try {
+        const dueRemaining = getDueHabitsForDate(remainingHabits, parseISO(dKey), filteredLogs);
+        return (
+          dueRemaining.length > 0 &&
+          dueRemaining.every((h) => {
+            const l = filteredLogs[`${h.id}_${dKey}`];
+            return l?.status === 'COMPLETED' || l?.status === 'EXCUSED';
+          })
+        );
+      } catch {
+        return true;
+      }
+    });
+    const removedPerfectDaysCount = Math.max(0, currentPerfectDays.length - survivingPerfectDays.length);
+    const totalXpToDeduct = earnedLogXp + removedPerfectDaysCount * GAME_RULES.PERFECT_DAY_XP_BONUS;
+
+    // 3. Revert earned XP and adjust Level & Max Hearts cleanly
     let updatedUser = user;
-    if (user && currentUser && xpToDeduct > 0) {
-      const newTotalXp = Math.max(0, (user.gamification?.totalXp || 0) - xpToDeduct);
+    if (user && (totalXpToDeduct > 0 || removedPerfectDaysCount > 0)) {
+      const newTotalXp = Math.max(0, (user.gamification?.totalXp || 0) - totalXpToDeduct);
       const lvlInfo = levelFromXp(newTotalXp);
+      const oldMaxHearts = user.gamification?.maxHearts ?? GAME_RULES.STARTING_HEARTS;
       const newMaxHearts = calculateMaxHearts(newTotalXp);
       const currentHearts = user.gamification?.hearts ?? GAME_RULES.STARTING_HEARTS;
-      const newHearts = Math.max(0, Math.min(newMaxHearts, Math.round(currentHearts)));
+      const capacityDrop = Math.max(0, oldMaxHearts - newMaxHearts);
+      const newHearts = Math.max(
+        currentHearts <= 0 ? 0 : 1,
+        Math.min(newMaxHearts, Math.round(currentHearts - capacityDrop))
+      );
 
       updatedUser = {
         ...user,
@@ -884,16 +910,37 @@ export const useAppStore = create<AppState>()((set, get) => ({
           levelTitle: lvlInfo.title,
           maxHearts: newMaxHearts,
           hearts: newHearts,
+          perfectDaysCompleted: survivingPerfectDays,
         },
       };
-      await saveUserProfileToDb(currentUser.uid, updatedUser);
     }
 
+    const prevHabits = habits;
+    const prevLogs = logs;
+    const prevUser = user;
+
     set({
-      habits: habits.filter((h) => h.id !== id),
+      habits: remainingHabits,
       logs: filteredLogs,
       user: updatedUser,
     });
+
+    // 4. Persist user profile XP rollback & delete habit/logs from Firestore (with clean local rollback on error)
+    if (currentUser) {
+      try {
+        if (updatedUser && updatedUser !== prevUser) {
+          await saveUserProfileToDb(currentUser.uid, updatedUser);
+        }
+        await deleteHabitFromDb(currentUser.uid, id);
+      } catch (err) {
+        set({
+          habits: prevHabits,
+          logs: prevLogs,
+          user: prevUser,
+        });
+        throw err;
+      }
+    }
   },
 
   logHabit: async (habitId, dateKey, data) => {
