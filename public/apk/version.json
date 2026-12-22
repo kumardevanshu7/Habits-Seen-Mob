@@ -1,8 +1,8 @@
 {
-  "versionCode": 24,
-  "versionName": "1.0.24",
+  "versionCode": 25,
+  "versionName": "1.0.25",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Revert all positive earned XP and orphaned Perfect Day bonus on personal habit delete (archived habits keep all XP), fix true 2-column square Grid layout on mobile, preserve List layout, and add minimal horizontal Hori view.",
+  "notes": "Removed Timer Habit Break section, Quit Breaks tab, sobriety templates/images, and related analytics & achievement items for a cleaner focused experience.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-04T23:20:00.000Z"
+  "updatedAt": "2026-12-23T02:45:00.000Z"
 }

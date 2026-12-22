@@ -1,4 +1,4 @@
-import { Habit, HabitBreak, HabitLog, UserProfile, Category } from '../types/habit';
+import { Habit, HabitLog, UserProfile, Category } from '../types/habit';
 
 export type AchievementCategory =
   | 'STREAKS'
@@ -8,7 +8,6 @@ export type AchievementCategory =
   | 'LEVELS'
   | 'PERFECT_DAYS'
   | 'VITALITY'
-  | 'HABIT_BREAK'
   | 'ORGANIZATION';
 
 export type AchievementRarity = 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' | 'MYTHIC';
@@ -39,8 +38,6 @@ export interface CalculatedStats {
   perfectDaysCount: number;
   maxHearts: number;
   hearts: number;
-  totalBreaks: number;
-  maxBreakElapsedHours: number;
   totalCategories: number;
 }
 
@@ -52,7 +49,6 @@ export const CATEGORY_LABELS: Record<AchievementCategory, { title: string; icon:
   LEVELS: { title: 'Will Habit Level Tiers', icon: 'Award' },
   PERFECT_DAYS: { title: 'Perfect Days', icon: 'Sparkles' },
   VITALITY: { title: 'Vitality & Lives Mastery', icon: 'Heart' },
-  HABIT_BREAK: { title: 'Sobriety & Habit Break', icon: 'ShieldAlert' },
   ORGANIZATION: { title: 'Life Organization', icon: 'FolderKanban' },
 };
 
@@ -1068,121 +1064,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   },
 
   // --------------------------------------------------------------------------
-  // 8. SOBRIETY & HABIT BREAK HUB (10 ACHIEVEMENTS)
-  // --------------------------------------------------------------------------
-  {
-    id: 'brk_1',
-    title: 'Sobriety Initiated',
-    description: 'Configure your first Timer Habit Break stopwatch to quit a vice.',
-    category: 'HABIT_BREAK',
-    rarity: 'COMMON',
-    icon: 'ShieldAlert',
-    targetValue: 1,
-    unit: 'breaks',
-    check: (s) => ({ current: s.totalBreaks, isUnlocked: s.totalBreaks >= 1 }),
-  },
-  {
-    id: 'brk_24h',
-    title: '24 Hours Clean',
-    description: 'Stay completely clean and abstinent for 24 continuous hours.',
-    category: 'HABIT_BREAK',
-    rarity: 'COMMON',
-    icon: 'ShieldAlert',
-    targetValue: 24,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 24 }),
-  },
-  {
-    id: 'brk_3d',
-    title: '72-Hour Breakthrough',
-    description: 'Overcome the critical first 3 days of sobriety (72 hours).',
-    category: 'HABIT_BREAK',
-    rarity: 'RARE',
-    icon: 'ShieldAlert',
-    targetValue: 72,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 72 }),
-  },
-  {
-    id: 'brk_7d',
-    title: 'One-Week Free',
-    description: 'Reach 7 full days of clean abstinence on your stopwatch.',
-    category: 'HABIT_BREAK',
-    rarity: 'RARE',
-    icon: 'ShieldAlert',
-    targetValue: 168,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 168 }),
-  },
-  {
-    id: 'brk_14d',
-    title: 'Fortnight of Sobriety',
-    description: 'Endure 14 days clean without a single reset.',
-    category: 'HABIT_BREAK',
-    rarity: 'RARE',
-    icon: 'ShieldAlert',
-    targetValue: 336,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 336 }),
-  },
-  {
-    id: 'brk_30d',
-    title: 'Monthly Clean Milestone',
-    description: 'Complete 30 full days of sobriety from destructive loops.',
-    category: 'HABIT_BREAK',
-    rarity: 'EPIC',
-    icon: 'ShieldAlert',
-    targetValue: 720,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 720 }),
-  },
-  {
-    id: 'brk_60d',
-    title: 'Dopamine Reboot',
-    description: 'Reach 60 days of abstinence as dopamine receptors re-sensitize.',
-    category: 'HABIT_BREAK',
-    rarity: 'EPIC',
-    icon: 'ShieldAlert',
-    targetValue: 1440,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 1440 }),
-  },
-  {
-    id: 'brk_90d',
-    title: 'Quarter Year Free',
-    description: 'Conquer 90 full days of sobriety.',
-    category: 'HABIT_BREAK',
-    rarity: 'LEGENDARY',
-    icon: 'ShieldAlert',
-    targetValue: 2160,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 2160 }),
-  },
-  {
-    id: 'brk_180d',
-    title: 'Half-Year Rebirth',
-    description: 'Maintain clean sobriety for 180 continuous days.',
-    category: 'HABIT_BREAK',
-    rarity: 'LEGENDARY',
-    icon: 'ShieldAlert',
-    targetValue: 4320,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 4320 }),
-  },
-  {
-    id: 'brk_365d',
-    title: 'One Year Unconquered',
-    description: 'Reach 365 days of unbroken freedom from addiction or vice.',
-    category: 'HABIT_BREAK',
-    rarity: 'MYTHIC',
-    icon: 'ShieldAlert',
-    targetValue: 8760,
-    unit: 'hours',
-    check: (s) => ({ current: s.maxBreakElapsedHours, isUnlocked: s.maxBreakElapsedHours >= 8760 }),
-  },
-
-  // --------------------------------------------------------------------------
-  // 9. LIFE ORGANIZATION & CUSTOMIZATION (5 ACHIEVEMENTS)
+  // 8. LIFE ORGANIZATION & CUSTOMIZATION (4 ACHIEVEMENTS)
   // --------------------------------------------------------------------------
   {
     id: 'org_1',
@@ -1218,17 +1100,6 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     check: (s) => ({ current: s.totalCategories, isUnlocked: s.totalCategories >= 5 }),
   },
   {
-    id: 'org_breaks_multi',
-    title: 'Multi-Front Guardian',
-    description: 'Track at least 2 distinct bad habit stopwatches simultaneously.',
-    category: 'ORGANIZATION',
-    rarity: 'RARE',
-    icon: 'FolderKanban',
-    targetValue: 2,
-    unit: 'breaks',
-    check: (s) => ({ current: s.totalBreaks, isUnlocked: s.totalBreaks >= 2 }),
-  },
-  {
     id: 'org_habits_spread',
     title: 'Balanced Life Spectrum',
     description: 'Have active habits created in at least 3 distinct categories.',
@@ -1241,7 +1112,7 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   },
 ];
 
-// Helper to compute user stats and evaluate all 100 achievements dynamically
+// Helper to compute user stats and evaluate all achievements dynamically
 export function computeUserAchievements(
   habitsOrParams:
     | Habit[]
@@ -1249,12 +1120,10 @@ export function computeUserAchievements(
         habits: Habit[];
         logs: Record<string, HabitLog>;
         user: UserProfile | null;
-        habitBreaks: HabitBreak[];
         categories: Category[];
       },
   maybeLogs?: Record<string, HabitLog>,
   maybeUser?: UserProfile | null,
-  maybeHabitBreaks?: HabitBreak[],
   maybeCategories?: Category[]
 ): {
   achievementsWithStatus: (AchievementDefinition & {
@@ -1269,20 +1138,17 @@ export function computeUserAchievements(
   let habits: Habit[];
   let logs: Record<string, HabitLog>;
   let user: UserProfile | null;
-  let habitBreaks: HabitBreak[];
   let categories: Category[];
 
   if (Array.isArray(habitsOrParams)) {
     habits = habitsOrParams;
     logs = maybeLogs || {};
     user = maybeUser ?? null;
-    habitBreaks = maybeHabitBreaks || [];
     categories = maybeCategories || [];
   } else {
     habits = habitsOrParams.habits || [];
     logs = habitsOrParams.logs || {};
     user = habitsOrParams.user ?? null;
-    habitBreaks = habitsOrParams.habitBreaks || [];
     categories = habitsOrParams.categories || [];
   }
 
@@ -1317,19 +1183,6 @@ export function computeUserAchievements(
   const maxHearts = user?.gamification?.maxHearts ?? 5;
   const hearts = user?.gamification?.hearts ?? 5;
 
-  // Habit Breaks elapsed
-  let maxBreakElapsedHours = 0;
-  const now = Date.now();
-  for (const b of habitBreaks) {
-    if (b.startedAt) {
-      const elapsedMs = Math.max(0, now - new Date(b.startedAt).getTime());
-      const hours = elapsedMs / (1000 * 60 * 60);
-      if (hours > maxBreakElapsedHours) {
-        maxBreakElapsedHours = hours;
-      }
-    }
-  }
-
   const stats: CalculatedStats = {
     bestStreak,
     currentStreak,
@@ -1344,8 +1197,6 @@ export function computeUserAchievements(
     perfectDaysCount,
     maxHearts,
     hearts,
-    totalBreaks: habitBreaks.length,
-    maxBreakElapsedHours,
     totalCategories: categories.length,
   };
 

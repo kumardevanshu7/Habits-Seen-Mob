@@ -21,7 +21,6 @@ import {
   Category,
   Challenge,
   Habit,
-  HabitBreak,
   HabitLog,
   UserProfile,
 } from '../types/habit';
@@ -375,60 +374,7 @@ export const commitMidnightRolloverBatchToDb = async (
   await metaBatch.commit();
 };
 
-// 5. Timer Habit Break Sync (Sobriety Chronometers)
-export const subscribeHabitBreaks = (
-  userId: string,
-  onUpdate: (breaks: HabitBreak[], meta?: CollectionSyncMeta) => void,
-  onError?: (error: Error) => void
-) => {
-  const colRef = collection(db, 'users', userId, 'habitBreaks');
-  return onSnapshot(
-    colRef,
-    { includeMetadataChanges: true },
-    (snap) => {
-      const list: HabitBreak[] = [];
-      snap.forEach((d) => {
-        list.push({ id: d.id, ...d.data() } as HabitBreak);
-      });
-      onUpdate(list, {
-        fromCache: snap.metadata.fromCache,
-        hasPendingWrites: snap.metadata.hasPendingWrites,
-      });
-    },
-    (error) => {
-      console.error('subscribeHabitBreaks error:', error);
-      onError?.(error);
-    }
-  );
-};
-
-export const addHabitBreakToDb = async (
-  userId: string,
-  habitBreak: HabitBreak
-) => {
-  const ref = doc(db, 'users', userId, 'habitBreaks', habitBreak.id);
-  const cleaned = cleanFirestoreData(habitBreak);
-  await setDoc(ref, cleaned);
-};
-
-export const updateHabitBreakInDb = async (
-  userId: string,
-  habitBreak: HabitBreak
-) => {
-  const ref = doc(db, 'users', userId, 'habitBreaks', habitBreak.id);
-  const cleaned = cleanFirestoreData(habitBreak);
-  await setDoc(ref, cleaned);
-};
-
-export const deleteHabitBreakFromDb = async (
-  userId: string,
-  breakId: string
-) => {
-  const ref = doc(db, 'users', userId, 'habitBreaks', breakId);
-  await deleteDoc(ref);
-};
-
-// 5.5 Hardcore Challenges Sync
+// 5. Hardcore Challenges Sync
 export const subscribeChallenges = (
   userId: string,
   onUpdate: (challenges: Challenge[], meta?: CollectionSyncMeta) => void,

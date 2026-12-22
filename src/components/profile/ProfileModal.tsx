@@ -664,9 +664,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           ))}
                         </div>
                       )}
-                      {(record.wipedChallengesCount > 0 || record.wipedHabitBreaksCount > 0) && (
+                      {(record.wipedChallengesCount > 0 || (record.wipedHabitBreaksCount ?? 0) > 0) && (
                         <p className="text-[10px] text-charcoal pt-0.5">
-                          Also cleared: {record.wipedChallengesCount} challenge(s), {record.wipedHabitBreaksCount} quit timer(s)
+                          Also cleared: {record.wipedChallengesCount} challenge(s)
+                          {(record.wipedHabitBreaksCount ?? 0) > 0
+                            ? `, ${record.wipedHabitBreaksCount} quit timer(s)`
+                            : ''}
                         </p>
                       )}
                     </div>
@@ -1027,7 +1030,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         isOpen={isConfirmResetOpen}
         onClose={() => setIsConfirmResetOpen(false)}
         title="Authorize Complete Account Reset"
-        actionTitle="Permanently wipe all habits, logs, breaks, and restart onboarding from scratch."
+        actionTitle="Permanently wipe all habits, logs, challenges, and restart onboarding from scratch."
         isDanger={true}
         onSuccess={handleExecuteReset}
       />

@@ -11,7 +11,6 @@ import {
   subscribeCategories,
   subscribeHabits,
   subscribeLogs,
-  subscribeHabitBreaks,
   subscribeChallenges,
 } from './services/firestoreService';
 import { InstallPromptBanner } from './components/pwa/InstallPromptBanner';
@@ -43,9 +42,6 @@ const ZeroVitalityPurgeModal = lazy(() =>
 );
 const ChallengesView = lazy(() =>
   import('./components/challenges/ChallengesView').then((m) => ({ default: m.ChallengesView }))
-);
-const HabitBreakHub = lazy(() =>
-  import('./components/habit-break/HabitBreakHub').then((m) => ({ default: m.HabitBreakHub }))
 );
 const OverallAnalyticsView = lazy(() =>
   import('./components/analytics/OverallAnalyticsView').then((m) => ({
@@ -82,7 +78,7 @@ const OtaUpdateModal = lazy(() =>
   import('./components/updates/OtaUpdateModal').then((m) => ({ default: m.OtaUpdateModal }))
 );
 
-type AppTab = 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
+type AppTab = 'habits' | 'challenges' | 'tracking' | 'analytics';
 
 export const App: React.FC = () => {
   const {
@@ -101,7 +97,6 @@ export const App: React.FC = () => {
     setCategories,
     setHabits,
     setLogs,
-    setHabitBreaks,
     setChallenges,
     resetStore,
     checkAndEnforceMidnightRollover,
@@ -109,7 +104,6 @@ export const App: React.FC = () => {
     habitsLoaded,
     logsLoaded,
     challengesLoaded,
-    habitBreaksLoaded,
     selectedDate,
     setSelectedDate,
   } = useAppStore(
@@ -129,7 +123,6 @@ export const App: React.FC = () => {
       setCategories: s.setCategories,
       setHabits: s.setHabits,
       setLogs: s.setLogs,
-      setHabitBreaks: s.setHabitBreaks,
       setChallenges: s.setChallenges,
       resetStore: s.resetStore,
       checkAndEnforceMidnightRollover: s.checkAndEnforceMidnightRollover,
@@ -137,7 +130,6 @@ export const App: React.FC = () => {
       habitsLoaded: s.habitsLoaded,
       logsLoaded: s.logsLoaded,
       challengesLoaded: s.challengesLoaded,
-      habitBreaksLoaded: s.habitBreaksLoaded,
       selectedDate: s.selectedDate,
       setSelectedDate: s.setSelectedDate,
     }))
@@ -506,17 +498,6 @@ export const App: React.FC = () => {
       }
     );
 
-    const unsubBreaks = subscribeHabitBreaks(
-      userId,
-      (breaks, meta) => {
-        setCloudSyncMeta('breaks', meta);
-        setHabitBreaks(breaks);
-      },
-      (err) => {
-        setSyncError(err.message);
-      }
-    );
-
     const unsubChallenges = subscribeChallenges(
       userId,
       (challenges, meta) => {
@@ -533,7 +514,6 @@ export const App: React.FC = () => {
       unsubCategories();
       unsubHabits();
       unsubLogs();
-      unsubBreaks();
       unsubChallenges();
     };
   }, [
@@ -545,7 +525,6 @@ export const App: React.FC = () => {
     setCategories,
     setHabits,
     setLogs,
-    setHabitBreaks,
     setChallenges,
     setProfileStatus,
   ]);
@@ -682,7 +661,6 @@ export const App: React.FC = () => {
     habitsLoaded &&
     logsLoaded &&
     challengesLoaded &&
-    habitBreaksLoaded &&
     typeof user?.gamification?.hearts === 'number' &&
     user.gamification.hearts <= 0;
 
@@ -793,12 +771,6 @@ export const App: React.FC = () => {
           {activeTab === 'challenges' && (
             <Suspense fallback={<div className="py-12 text-center text-xs text-stone">Loading challenges...</div>}>
               <ChallengesView />
-            </Suspense>
-          )}
-
-          {activeTab === 'breaks' && (
-            <Suspense fallback={<div className="py-12 text-center text-xs text-stone">Loading quit timers...</div>}>
-              <HabitBreakHub />
             </Suspense>
           )}
 

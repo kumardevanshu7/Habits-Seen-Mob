@@ -5,7 +5,6 @@ import { InstallPromptBanner } from '../pwa/InstallPromptBanner';
 import { BrandLegalModal, BrandLegalTab } from '../brand/BrandLegalModal';
 import { GAME_RULES, STREAK_CHALLENGES } from '../../constants/gamification';
 import {
-  ShieldAlert,
   Award,
   ArrowRight,
   Sparkles,
@@ -68,7 +67,7 @@ export const LandingPage: React.FC = () => {
       <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 text-center">
         <div className="inline-flex items-center gap-2 bg-surface-card border border-hairline px-4 py-1.5 rounded-full text-xs font-semibold text-charcoal shadow-2xs mb-6 animate-in fade-in">
           <Sparkles size={14} className="text-primary" />
-          <span>Next-Generation Behavioral Intelligence & Sobriety Chronometer</span>
+          <span>Next-Generation Behavioral Intelligence &amp; Habit Discipline OS</span>
         </div>
 
         <h1 className="font-display font-extrabold text-4xl sm:text-6xl md:text-7xl text-ink tracking-tight leading-[1.05] max-w-4xl mx-auto">
@@ -76,7 +75,7 @@ export const LandingPage: React.FC = () => {
         </h1>
 
         <p className="text-charcoal text-base sm:text-xl max-w-2xl mx-auto mt-6 leading-relaxed">
-          The all-in-one habit system featuring <strong className="text-ink">5 behavioral modes</strong>, real-time <strong className="text-ink">abstinence stopwatches</strong>, and the gamified <strong className="text-ink">&ldquo;Will Habit&rdquo;</strong> leveling engine.
+          The all-in-one habit system featuring <strong className="text-ink">5 behavioral modes</strong>, <strong className="text-ink">hardcore sprint challenges</strong>, and the gamified <strong className="text-ink">&ldquo;Will Habit&rdquo;</strong> leveling engine.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-8">
@@ -114,7 +113,7 @@ export const LandingPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Card 1: 5 Behavioral Modes + Just Tracking */}
           <div className="bg-surface-card border border-hairline rounded-3xl p-6 shadow-xs hover:shadow-md transition-all">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-5">
@@ -151,19 +150,6 @@ export const LandingPage: React.FC = () => {
             </h3>
             <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
               Earn XP points based on priority and streak multipliers. Level up from <em>{GAME_RULES.DEFAULT_LEVEL_TITLE}</em> to <em>Legendary Monk</em> with game-inspired {GAME_RULES.STARTING_HEARTS}-heart vitality protection.
-            </p>
-          </div>
-
-          {/* Card 4: Timer Habit Break */}
-          <div className="bg-surface-card border border-hairline rounded-3xl p-6 shadow-xs hover:shadow-md transition-all">
-            <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center mb-5">
-              <ShieldAlert size={26} />
-            </div>
-            <h3 className="font-display font-bold text-lg text-ink">
-              Sobriety Break Timers
-            </h3>
-            <p className="text-charcoal text-xs sm:text-sm mt-2 leading-relaxed">
-              Quitting smoking, doomscrolling, alcohol, or junk food? Real-time timestamp chronometers calculate continuous clean time 24/7—even when the app or phone is powered off.
             </p>
           </div>
         </div>

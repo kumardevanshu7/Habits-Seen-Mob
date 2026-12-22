@@ -1,10 +1,10 @@
 import React from 'react';
-import { Home, Calendar, BarChart2, Plus, ShieldAlert, Sparkles } from 'lucide-react';
+import { Home, Calendar, BarChart2, Plus, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 
 interface BottomNavProps {
-  activeTab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
-  onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics') => void;
+  activeTab: 'habits' | 'challenges' | 'tracking' | 'analytics';
+  onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'analytics') => void;
   onOpenCreateHabit: () => void;
 }
 
@@ -70,24 +70,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <Calendar size={19} strokeWidth={activeTab === 'challenges' ? 2.5 : 2} />
         </button>
 
-        {/* 4. Quit Breaks / Shield */}
-        <button
-          type="button"
-          aria-label="Timer Habit Break Hub"
-          aria-current={activeTab === 'breaks' ? 'page' : undefined}
-          onClick={() => onSelectTab('breaks')}
-          className={clsx(
-            'p-2.5 rounded-xl transition-all duration-200 flex items-center justify-center cursor-pointer',
-            activeTab === 'breaks'
-              ? 'bg-white text-black shadow-md scale-105'
-              : 'text-zinc-400 hover:text-white hover:bg-white/10'
-          )}
-          title="Quit Breaks"
-        >
-          <ShieldAlert size={19} strokeWidth={activeTab === 'breaks' ? 2.5 : 2} />
-        </button>
-
-        {/* 5. Analytics / Charts */}
+        {/* 4. Analytics / Charts */}
         <button
           type="button"
           aria-label="Analytics View"

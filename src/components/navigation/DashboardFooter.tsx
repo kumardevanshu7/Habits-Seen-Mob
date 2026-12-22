@@ -21,12 +21,11 @@ export const DashboardFooter: React.FC<DashboardFooterProps> = ({
   const habits = useAppStore((s) => s.habits);
   const logs = useAppStore((s) => s.logs);
   const user = useAppStore((s) => s.user);
-  const habitBreaks = useAppStore((s) => s.habitBreaks);
   const categories = useAppStore((s) => s.categories);
 
   const { unlockedCount, totalCount, percentageUnlocked } = useMemo(() => {
-    return computeUserAchievements({ habits, logs, user, habitBreaks, categories });
-  }, [habits, logs, user, habitBreaks, categories]);
+    return computeUserAchievements({ habits, logs, user, categories });
+  }, [habits, logs, user, categories]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -59,7 +58,7 @@ export const DashboardFooter: React.FC<DashboardFooterProps> = ({
                 </div>
                 <p className="text-xs sm:text-sm text-charcoal max-w-xl leading-relaxed">
                   Earn milestone badges across your streak consistency, total completions,
-                  Willpower XP, level promotions, perfect days, vitality lives, and habit break sobriety.
+                  Willpower XP, level promotions, perfect days, challenges, and vitality lives.
                 </p>
               </div>
             </div>

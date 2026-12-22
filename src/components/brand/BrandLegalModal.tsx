@@ -247,7 +247,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
                   </li>
                   <li>
                     <strong>User Content & Logs:</strong> Habit routines, daily logs, checklists,
-                    sobriety break timers, reflections, and category organization.
+                    challenge progress, reflections, and category organization.
                   </li>
                   <li>
                     <strong>Gamification metrics:</strong> Willpower XP points, level progression,
@@ -449,7 +449,7 @@ export const BrandLegalModal: React.FC<BrandLegalModalProps> = ({
               </p>
 
               <p>
-                Productivity, lifestyle habits, sobriety timers, and streak suggestions are{' '}
+                Productivity, lifestyle habits, challenge tracking, and streak suggestions are{' '}
                 <strong>helpers and self-tracking instruments</strong>, not professional medical,
                 psychiatric, legal, or financial advice. If you suffer from substance dependence or
                 mental health distress, please consult certified healthcare professionals.

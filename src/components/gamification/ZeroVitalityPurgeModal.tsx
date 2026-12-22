@@ -13,11 +13,9 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
     currentUser,
     habits,
     challenges,
-    habitBreaks,
     habitsLoaded,
     logsLoaded,
     challengesLoaded,
-    habitBreaksLoaded,
     softResetAccount,
     resetEntireAccount,
   } = useAppStore();
@@ -33,7 +31,7 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
 
   const hearts = user?.gamification?.hearts;
   const isDataHydrated =
-    habitsLoaded && logsLoaded && challengesLoaded && habitBreaksLoaded;
+    habitsLoaded && logsLoaded && challengesLoaded;
   const isZeroLives =
     Boolean(currentUser) &&
     Boolean(user?.isOnboarded) &&
@@ -326,8 +324,8 @@ export const ZeroVitalityPurgeModal: React.FC = () => {
           <ul className="list-disc list-inside space-y-0.5 text-stone/90 pl-1">
             <li>
               {isDataHydrated
-                ? `All active data wiped (${habits.length} habits, ${challenges.length} challenges, ${habitBreaks.length} timers) and XP reset to 0.`
-                : 'Loading active habits, challenges, and timers before wipe...'}
+                ? `All active data wiped (${habits.length} habits, ${challenges.length} challenges) and XP reset to 0.`
+                : 'Loading active habits and challenges before wipe...'}
             </li>
             <li>Reason &amp; deleted habits are permanently saved in your Sudden Death History log.</li>
             <li>Hearts restore to fresh {maxHearts}/{maxHearts} vitality so you can rebuild from Zero.</li>

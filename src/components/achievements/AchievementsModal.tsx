@@ -3,6 +3,7 @@ import { Modal } from '../ui/Modal';
 import { useAppStore } from '../../stores/useAppStore';
 import {
   computeUserAchievements,
+  ACHIEVEMENTS,
   AchievementCategory,
   AchievementRarity,
   CATEGORY_LABELS,
@@ -17,7 +18,6 @@ import {
   Award,
   Sparkles,
   Heart,
-  ShieldAlert,
   FolderKanban,
   Crown,
   Medal,
@@ -51,8 +51,6 @@ const renderAchievementIcon = (iconName: string, className: string) => {
       return <Sparkles className={className} />;
     case 'Heart':
       return <Heart className={className} />;
-    case 'ShieldAlert':
-      return <ShieldAlert className={className} />;
     case 'FolderKanban':
       return <FolderKanban className={className} />;
     case 'Crown':
@@ -71,7 +69,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   onClose,
   initialCategory = 'ALL',
 }) => {
-  const { habits, logs, user, habitBreaks, categories } = useAppStore();
+  const { habits, logs, user, categories } = useAppStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<AchievementCategory | 'ALL'>(
@@ -87,13 +85,18 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     }
   }, [isOpen, initialCategory]);
 
-  // Compute all 100 achievements dynamically based on store stats (skip when closed)
+  // Compute all achievements dynamically based on store stats (skip when closed)
   const { achievementsWithStatus, unlockedCount, totalCount, percentageUnlocked } = useMemo(() => {
     if (!isOpen) {
-      return { achievementsWithStatus: [], unlockedCount: 0, totalCount: 100, percentageUnlocked: 0 };
+      return {
+        achievementsWithStatus: [],
+        unlockedCount: 0,
+        totalCount: ACHIEVEMENTS.length,
+        percentageUnlocked: 0,
+      };
     }
-    return computeUserAchievements({ habits, logs, user, habitBreaks, categories });
-  }, [isOpen, habits, logs, user, habitBreaks, categories]);
+    return computeUserAchievements({ habits, logs, user, categories });
+  }, [isOpen, habits, logs, user, categories]);
 
   // Filtered achievements
   const filteredAchievements = useMemo(() => {
@@ -132,7 +135,6 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     'LEVELS',
     'PERFECT_DAYS',
     'VITALITY',
-    'HABIT_BREAK',
     'ORGANIZATION',
   ];
 
@@ -140,7 +142,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Trophy Hall · 100 Achievements"
+      title={`Trophy Hall · ${totalCount} Achievements`}
       subtitle="Track your lifetime progress and self-mastery milestones across all parameters"
       maxWidth="4xl"
     >
@@ -188,7 +190,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             <div className="flex justify-between items-center text-[11px] text-charcoal font-medium mt-1.5 px-0.5">
               <span>0 Milestones</span>
               <span className="font-bold text-ink">{unlockedCount} Completed</span>
-              <span>100 Milestones</span>
+              <span>{totalCount} Milestones</span>
             </div>
           </div>
         </div>
@@ -204,7 +206,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               />
               <input
                 type="text"
-                placeholder="Search across 100 achievements..."
+                placeholder={`Search across ${totalCount} achievements...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm bg-surface-card border border-hairline rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary placeholder:text-stone transition-all"

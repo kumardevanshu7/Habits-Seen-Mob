@@ -127,29 +127,6 @@ export interface HabitLog {
   loggedAt: string;
 }
 
-export interface RelapseRecord {
-  id: string;
-  endedAt: string;
-  durationSeconds: number;
-  reason?: string;
-}
-
-export interface HabitBreak {
-  id: string;
-  name: string;             // Bad habit to quit
-  categoryId: string;
-  icon: string;
-  color: string;
-  description?: string;
-  templateImage?: string;   // Optional image filename from template-junks
-  startedAt: string;        // ISO timestamp
-  bestStreakSeconds: number;
-  unlockedMilestones: number[]; // seconds: [86400 (1d), 604800 (7d), ...]
-  relapseHistory: RelapseRecord[];
-  isArchived?: boolean;
-  createdAt: string;
-}
-
 export interface ChallengeTask {
   id: string;
   text: string;
@@ -203,7 +180,7 @@ export interface SuddenDeathRecord {
   occurredAt: string; // ISO timestamp
   reason: string;
   wipedHabits: SuddenDeathWipedHabit[];
-  wipedHabitBreaksCount: number;
+  wipedHabitBreaksCount?: number;
   wipedChallengesCount: number;
   xpLost: number;
 }

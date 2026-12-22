@@ -5,7 +5,6 @@ import {
   ChallengeDayLog,
   ChallengeTask,
   Habit,
-  HabitBreak,
   HabitLog,
   HabitLogStatus,
   MissedReasonType,
@@ -59,9 +58,6 @@ import {
   commitHabitLogBatchToDb,
   commitMidnightRolloverBatchToDb,
   migrateSecurityAnswerInDb,
-  addHabitBreakToDb,
-  updateHabitBreakInDb,
-  deleteHabitBreakFromDb,
   addChallengeToDb,
   updateChallengeInDb,
   deleteChallengeFromDb,
@@ -161,23 +157,6 @@ interface AppState {
     reasonType: MissedReasonType,
     reasonText?: string
   ) => Promise<void>;
-
-  // Timer Habit Break
-  habitBreaks: HabitBreak[];
-  habitBreaksLoaded: boolean;
-  setHabitBreaks: (breaks: HabitBreak[]) => void;
-  addHabitBreak: (data: {
-    name: string;
-    categoryId: string;
-    icon: string;
-    color: string;
-    description?: string;
-    templateImage?: string;
-    startedAt?: string;
-  }) => Promise<HabitBreak>;
-  updateHabitBreak: (updated: HabitBreak) => Promise<void>;
-  relapseHabitBreak: (id: string, reason?: string) => Promise<void>;
-  deleteHabitBreak: (id: string) => Promise<void>;
 
   // Hardcore Challenges (7, 9, 11, or Custom Days with 90% Health Deduction Punishment)
   challenges: Challenge[];
@@ -462,7 +441,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
             habits: [],
             logs: {},
             categories: [DEFAULT_CATEGORY],
-            habitBreaks: [],
             challenges: [],
           }
         : {}),
@@ -549,33 +527,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return;
     }
     set({ logs, logsLoaded: true });
-  },
-
-  habitBreaks: [],
-  habitBreaksLoaded: false,
-  setHabitBreaks: (incoming) => {
-    const u = get().user;
-    if (u && !u.isOnboarded && u.lastFactoryResetAt) {
-      set({ habitBreaks: [], habitBreaksLoaded: true });
-      return;
-    }
-    // 1. Deduplicate by unique ID
-    const byId = Array.from(new Map(incoming.map((b) => [b.id, b])).values());
-    // 2. Remove accidental double-write duplicates (same name, categoryId, created within 3s)
-    const cleaned: HabitBreak[] = [];
-    for (const brk of byId) {
-      const isDupe = cleaned.some(
-        (existing) =>
-          existing.name.trim().toLowerCase() === brk.name.trim().toLowerCase() &&
-          existing.categoryId === brk.categoryId &&
-          Math.abs(new Date(existing.createdAt).getTime() - new Date(brk.createdAt).getTime()) < 3000 &&
-          existing.id !== brk.id
-      );
-      if (!isDupe) {
-        cleaned.push(brk);
-      }
-    }
-    set({ habitBreaks: cleaned, habitBreaksLoaded: true });
   },
 
   challenges: [],
@@ -1750,99 +1701,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
   },
 
-  addHabitBreak: async (data) => {
-    const { currentUser, habitBreaks } = get();
-    // Guard against rapid duplicate submissions
-    const isRecentDuplicate = habitBreaks.some(
-      (b) =>
-        b.name.trim().toLowerCase() === data.name.trim().toLowerCase() &&
-        b.categoryId === data.categoryId &&
-        Date.now() - new Date(b.createdAt).getTime() < 3000
-    );
-    if (isRecentDuplicate) {
-      return habitBreaks.find(
-        (b) =>
-          b.name.trim().toLowerCase() === data.name.trim().toLowerCase() &&
-          b.categoryId === data.categoryId
-      )!;
-    }
-
-    const newBreak: HabitBreak = {
-      id: `brk-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      name: data.name,
-      categoryId: data.categoryId,
-      icon: data.icon,
-      color: data.color,
-      description: data.description,
-      templateImage: data.templateImage,
-      startedAt: data.startedAt || new Date().toISOString(),
-      bestStreakSeconds: 0,
-      unlockedMilestones: [],
-      relapseHistory: [],
-      createdAt: new Date().toISOString(),
-    };
-
-    if (currentUser) {
-      await addHabitBreakToDb(currentUser.uid, newBreak);
-    }
-    set((s) => ({
-      habitBreaks: s.habitBreaks.some((b) => b.id === newBreak.id) ? s.habitBreaks : [...s.habitBreaks, newBreak],
-    }));
-    return newBreak;
-  },
-
-  relapseHabitBreak: async (id, reason) => {
-    const { currentUser, habitBreaks } = get();
-    const target = habitBreaks.find((b) => b.id === id);
-    if (!target || !currentUser) return;
-
-    const elapsedSeconds = Math.max(
-      0,
-      Math.floor((Date.now() - new Date(target.startedAt).getTime()) / 1000)
-    );
-    const bestStreakSeconds = Math.max(target.bestStreakSeconds, elapsedSeconds);
-
-    const updated: HabitBreak = {
-      ...target,
-      bestStreakSeconds,
-      startedAt: new Date().toISOString(),
-      relapseHistory: [
-        ...target.relapseHistory,
-        {
-          id: `rel-${Date.now()}`,
-          endedAt: new Date().toISOString(),
-          durationSeconds: elapsedSeconds,
-          reason,
-        },
-      ],
-    };
-
-    await updateHabitBreakInDb(currentUser.uid, updated);
-    set((s) => ({
-      habitBreaks: s.habitBreaks.map((b) => (b.id === id ? updated : b)),
-    }));
-  },
-
-  updateHabitBreak: async (updated) => {
-    const { currentUser } = get();
-    if (currentUser) {
-      await updateHabitBreakInDb(currentUser.uid, updated);
-    }
-    set((s) => ({
-      habitBreaks: s.habitBreaks.map((b) => (b.id === updated.id ? updated : b)),
-    }));
-  },
-
-  deleteHabitBreak: async (id) => {
-    const { currentUser } = get();
-    if (currentUser) {
-      await deleteHabitBreakFromDb(currentUser.uid, id);
-    }
-    set((s) => ({
-      habitBreaks: s.habitBreaks.filter((b) => b.id !== id),
-    }));
-  },
-
   addChallenge: async (data) => {
     const { currentUser } = get();
     const todayKey = getTodayKey();
@@ -2565,16 +2423,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
       user,
       habits,
       categories,
-      habitBreaks,
       challenges,
       habitsLoaded,
       logsLoaded,
       challengesLoaded,
-      habitBreaksLoaded,
     } = get();
     if (!currentUser || !user || !user.isOnboarded) return;
     // Wait until Firestore snapshots finish hydrating so we never record empty counts mid-load
-    if (!habitsLoaded || !logsLoaded || !challengesLoaded || !habitBreaksLoaded) return;
+    if (!habitsLoaded || !logsLoaded || !challengesLoaded) return;
     // Guard against race conditions: only trigger if hearts <= 0
     if ((user.gamification?.hearts ?? 5) > 0) return;
 
@@ -2586,8 +2442,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       lastDeathMs > 0 &&
       Date.now() - lastDeathMs < 30_000 &&
       habits.length === 0 &&
-      challenges.length === 0 &&
-      habitBreaks.length === 0
+      challenges.length === 0
     ) {
       return;
     }
@@ -2613,7 +2468,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
         occurredAt: now,
         reason,
         wipedHabits,
-        wipedHabitBreaksCount: habitBreaks.length,
         wipedChallengesCount: challenges.length,
         xpLost,
       };
@@ -2646,7 +2500,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
         habits: [],
         logs: {},
         categories: [DEFAULT_CATEGORY],
-        habitBreaks: [],
         challenges: [],
         user: updatedUser,
       });
@@ -2672,8 +2525,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
         logs: {},
         logsLoaded: true,
         categories: [DEFAULT_CATEGORY],
-        habitBreaks: [],
-        habitBreaksLoaded: true,
         challenges: [],
         challengesLoaded: true,
         cloudSyncStatus: 'synced',
@@ -2745,8 +2596,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
       habitsLoaded: false,
       logs: {},
       logsLoaded: false,
-      habitBreaks: [],
-      habitBreaksLoaded: false,
       challenges: [],
       challengesLoaded: false,
     });

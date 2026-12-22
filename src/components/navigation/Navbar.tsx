@@ -8,8 +8,8 @@ import { MOTIVATIONAL_REELS } from '../../utils/motivationalReels';
 import { useUpdateStore } from '../../stores/useUpdateStore';
 
 interface NavbarProps {
-  activeTab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics';
-  onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'breaks' | 'analytics') => void;
+  activeTab: 'habits' | 'challenges' | 'tracking' | 'analytics';
+  onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'analytics') => void;
   onOpenCreateHabit: () => void;
   onOpenProfile?: () => void;
   onOpenReels?: () => void;

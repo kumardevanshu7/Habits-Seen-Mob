@@ -58,7 +58,7 @@ interface OverallAnalyticsViewProps {
 export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
   onOpenHabitDetails,
 }) => {
-  const { user, habits, logs, habitBreaks, categories, challenges } = useAppStore();
+  const { user, habits, logs, categories, challenges } = useAppStore();
 
   const userLevel = user?.gamification?.level ?? 1;
   const userXp = user?.gamification?.totalXp ?? 0;
@@ -232,26 +232,10 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
   ).length;
   const excusedShieldCount = allLogsArray.filter((l) => l.status === 'EXCUSED').length;
 
-  // 4. Focus Hours & Sobriety Ledger
+  // 4. Focus Hours Ledger
   const totalTimerSeconds = allLogsArray.reduce((acc, l) => acc + (l.valueTimerSeconds || 0), 0);
   const focusHours = Math.floor(totalTimerSeconds / 3600);
   const focusMins = Math.floor((totalTimerSeconds % 3600) / 60);
-
-  const activeHabitBreaks = habitBreaks.filter((b) => !b.isArchived);
-  let longestSobrietyHours = 0;
-  activeHabitBreaks.forEach((hb) => {
-    try {
-      const s = parseISO(hb.startedAt);
-      const diffMs = now.getTime() - s.getTime();
-      if (diffMs > 0) {
-        const hours = Math.floor(diffMs / (1000 * 60 * 60));
-        if (hours > longestSobrietyHours) longestSobrietyHours = hours;
-      }
-    } catch {
-      // ignore
-    }
-  });
-  const longestSobrietyDays = Math.floor(longestSobrietyHours / 24);
 
   // 5. 4-Week Rolling Consistency Velocity
   const fourWeeks = [3, 2, 1, 0].map((weeksAgo) => {
@@ -361,10 +345,10 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
 
         <div className="p-4 bg-surface-card border border-hairline rounded-2xl">
           <span className="text-xs text-charcoal flex items-center gap-1.5 truncate">
-            <ShieldCheck size={14} className="text-blue-600" /> Habits Broken
+            <Award size={14} className="text-blue-600" /> Perfect Days
           </span>
           <p className="font-mono text-2xl sm:text-3xl font-bold text-blue-600 mt-1">
-            {habitBreaks.length}
+            {totalPerfectDays}
           </p>
         </div>
 
@@ -403,7 +387,6 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
           {deduplicateCategories(categories).map((cat) => {
             const catHabits = habits.filter((h) => h.categoryId === cat.id);
-            const catBreaks = habitBreaks.filter((b) => b.categoryId === cat.id && !b.isArchived);
             const Icon =
               CATEGORY_ICONS.find((i) => i.id === cat.icon)?.icon ||
               CATEGORY_ICONS[0].icon;
@@ -415,27 +398,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
               catHabits.some((h) => h.id === l.habitId)
             );
             const catCompleted = catLogs.filter((l) => l.status === 'COMPLETED').length;
-            const catHabitRate = catLogs.length > 0 ? Math.round((catCompleted / catLogs.length) * 100) : 0;
-
-            // Abstinence adherence for habit break timers
-            const breakAdherence = catBreaks.length > 0
-              ? Math.round(
-                  catBreaks.reduce((acc, b) => {
-                    const relapses = b.relapseHistory?.length || 0;
-                    return acc + Math.max(0, 100 - relapses * 15);
-                  }, 0) / catBreaks.length
-                )
-              : 0;
-
-            // Blended or specific rate
-            let catRate = 0;
-            if (catHabits.length > 0 && catBreaks.length > 0) {
-              catRate = Math.round((catHabitRate + breakAdherence) / 2);
-            } else if (catHabits.length === 0 && catBreaks.length > 0) {
-              catRate = breakAdherence;
-            } else {
-              catRate = catHabitRate;
-            }
+            const catRate = catLogs.length > 0 ? Math.round((catCompleted / catLogs.length) * 100) : 0;
 
             return (
               <div
@@ -455,24 +418,12 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold">
                     <span className="text-charcoal">{catHabits.length} habits</span>
-                    {catBreaks.length > 0 && (
-                      <>
-                        <span className="text-stone/60">•</span>
-                        <span className="text-primary font-bold">
-                          {catBreaks.length} quit {catBreaks.length === 1 ? 'timer' : 'timers'}
-                        </span>
-                      </>
-                    )}
                   </div>
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-mono text-charcoal">
-                    <span>
-                      {catHabits.length === 0 && catBreaks.length > 0
-                        ? 'Abstinence Adherence'
-                        : 'Performance'}
-                    </span>
+                    <span>Performance</span>
                     <span className="font-bold text-ink">{catRate}%</span>
                   </div>
                   <div className="w-full bg-surface-bone h-2 rounded-full overflow-hidden border border-hairline/60">
@@ -987,7 +938,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
         </div>
       </div>
 
-      {/* 7. DEEP ANALYTICS: HABIT STREAK QUADRANTS & DEEP FOCUS / SOBRIETY LEDGER */}
+      {/* 7. DEEP ANALYTICS: HABIT STREAK QUADRANTS & DEEP FOCUS LEDGER */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Habit Streak Longevity Quadrants */}
         <div className="p-5 bg-surface-card border border-hairline rounded-3xl">
@@ -1047,7 +998,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
           )}
         </div>
 
-        {/* Deep Focus & Sobriety Accumulation */}
+        {/* Deep Focus & Perfect Days Accumulation */}
         <div className="p-5 bg-surface-card border border-hairline rounded-3xl">
           <div className="flex items-center justify-between mb-1">
             <h4 className="font-display font-bold text-base text-ink flex items-center gap-2">
@@ -1058,7 +1009,7 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
             </span>
           </div>
           <p className="text-xs text-charcoal mb-4">
-            Total accumulated hours of deep focus, clean sobriety, and 100% days.
+            Total accumulated hours of deep focus and 100% perfect days.
           </p>
 
           <div className="space-y-2.5">
@@ -1078,25 +1029,6 @@ export const OverallAnalyticsView: React.FC<OverallAnalyticsViewProps> = ({
                   {focusHours}h {focusMins}m
                 </span>
                 <span className="text-[9px] uppercase tracking-wider text-stone block">Total Logged</span>
-              </div>
-            </div>
-
-            {/* Sobriety Days */}
-            <div className="p-3 bg-canvas rounded-2xl border border-hairline flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                  <ShieldCheck size={20} />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-ink block">Sobriety Clean Time</span>
-                  <span className="text-[11px] text-stone">Longest continuous clean streak</span>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="font-mono text-lg font-black text-ink">
-                  {longestSobrietyDays}d <span className="text-xs font-semibold text-stone">({longestSobrietyHours}h)</span>
-                </span>
-                <span className="text-[9px] uppercase tracking-wider text-stone block">Clean Time</span>
               </div>
             </div>
 
