@@ -526,21 +526,26 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
         };
       }
 
-      // 2. Cleanly construct frequency without undefined fields
-      const frequency: HabitFrequency = { type: frequencyType };
-      if (frequencyType === 'SPECIFIC_DAYS_OF_WEEK') {
+      // 2. Cleanly construct frequency without undefined fields (strictly separate Just Tracking from scheduled habits)
+      const effectiveFrequencyType: FrequencyType = isJustTrackingFlow
+        ? 'JUST_TRACKING'
+        : frequencyType === 'JUST_TRACKING'
+        ? 'EVERYDAY'
+        : frequencyType;
+      const frequency: HabitFrequency = { type: effectiveFrequencyType };
+      if (effectiveFrequencyType === 'SPECIFIC_DAYS_OF_WEEK') {
         frequency.daysOfWeek = daysOfWeek;
-      } else if (frequencyType === 'SPECIFIC_DAYS_OF_MONTH') {
+      } else if (effectiveFrequencyType === 'SPECIFIC_DAYS_OF_MONTH') {
         frequency.daysOfMonth = parsedDaysOfMonth;
-      } else if (frequencyType === 'SPECIFIC_DAYS_OF_YEAR') {
+      } else if (effectiveFrequencyType === 'SPECIFIC_DAYS_OF_YEAR') {
         frequency.daysOfYear = parsedDaysOfYear;
-      } else if (frequencyType === 'DAYS_PER_PERIOD') {
+      } else if (effectiveFrequencyType === 'DAYS_PER_PERIOD') {
         const parsedPeriodCount = parseInt(periodCountInput, 10);
         frequency.daysPerPeriod = {
           targetCount: Number.isFinite(parsedPeriodCount) && parsedPeriodCount >= 1 ? parsedPeriodCount : 1,
           period: periodType,
         };
-      } else if (frequencyType === 'INTERVAL_REPEAT') {
+      } else if (effectiveFrequencyType === 'INTERVAL_REPEAT') {
         const parsedInterval = parseInt(intervalDaysInput, 10);
         frequency.repeatEveryDays = Number.isFinite(parsedInterval) && parsedInterval >= 1 ? parsedInterval : 1;
       }
@@ -637,9 +642,12 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
   const liveHabitToEdit = habitToEdit
     ? habits.find((h) => h.id === habitToEdit.id) || habitToEdit
     : null;
-  const isEditingJustTracking = Boolean(
-    liveHabitToEdit && (liveHabitToEdit.frequency?.type === 'JUST_TRACKING' || frequencyType === 'JUST_TRACKING')
+  const isJustTrackingFlow = Boolean(
+    liveHabitToEdit
+      ? liveHabitToEdit.frequency?.type === 'JUST_TRACKING'
+      : initialFrequencyType === 'JUST_TRACKING'
   );
+  const isEditingJustTracking = Boolean(liveHabitToEdit && isJustTrackingFlow);
   const recentJustTrackingLogs = useMemo(() => {
     if (!liveHabitToEdit) return [];
     return Object.values(logs || {})
@@ -653,9 +661,21 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        title={habitToEdit ? 'Edit Habit' : 'Create New Habit'}
+        title={
+          isJustTrackingFlow
+            ? habitToEdit
+              ? 'Edit Just Tracking'
+              : 'New Just Tracking'
+            : habitToEdit
+            ? 'Edit Habit'
+            : 'Create New Habit'
+        }
         subtitle={
-          habitToEdit
+          isJustTrackingFlow
+            ? habitToEdit
+              ? 'Update goal, category, or per-date logs'
+              : 'Flexible habit — zero penalties, log anytime'
+            : habitToEdit
             ? 'Update goal, schedule, or priority'
             : 'Set your goal and schedule'
         }
@@ -1645,37 +1665,35 @@ export const CreateHabitModal: React.FC<CreateHabitModalProps> = ({
           {/* ============================================================ */}
           {wizardStep === 3 && (
             <div className="space-y-4 animate-in fade-in duration-200">
-              {/* 1. FREQUENCY SELECTOR */}
+              {/* 1. FREQUENCY SELECTOR (Strictly hidden for dedicated Just Tracking flow) */}
               <div className="p-4 bg-surface-card rounded-2xl border border-hairline space-y-3">
-                <CustomSelect<FrequencyType>
-                  label="How often do you want to do it?"
-                  value={frequencyType}
-                  options={[
-                    { value: 'EVERYDAY', label: 'Everyday' },
-                    { value: 'JUST_TRACKING', label: 'Just Tracking (Flexible — log anytime, no streak breaks or penalties)' },
-                    { value: 'SPECIFIC_DAYS_OF_WEEK', label: 'Specific days of the week (Sun - Mon)' },
-                    { value: 'SPECIFIC_DAYS_OF_MONTH', label: 'Specific days of a month' },
-                    { value: 'SPECIFIC_DAYS_OF_YEAR', label: 'Specific days of the year' },
-                    { value: 'DAYS_PER_PERIOD', label: 'Some days per period' },
-                    { value: 'INTERVAL_REPEAT', label: 'Repeat every X days' },
-                  ]}
-                  onChange={(val) => {
-                    setFrequencyType(val);
-                    if (scheduleError) setScheduleError('');
-                  }}
-                />
-
-                {/* Just Tracking Informational Guide */}
-                {frequencyType === 'JUST_TRACKING' && (
-                  <div className="p-3.5 bg-primary/10 border border-primary/20 rounded-xl space-y-1 animate-in fade-in duration-200">
-                    <div className="flex items-center gap-2 text-primary font-bold text-xs">
-                      <Sparkles size={14} className="text-primary shrink-0" />
+                {isJustTrackingFlow ? (
+                  <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-xl space-y-1 animate-in fade-in duration-200">
+                    <div className="flex items-center gap-2 text-purple-800 font-bold text-xs">
+                      <Sparkles size={14} className="text-purple-600 shrink-0" />
                       <span>Just Tracking Mode</span>
                     </div>
-                    <p className="text-[11px] text-charcoal leading-relaxed">
+                    <p className="text-[11px] text-purple-900/80 leading-relaxed">
                       Flexible habit — log anytime and edit any date&apos;s value whenever needed. Skipped days never break streaks or lose hearts.
                     </p>
                   </div>
+                ) : (
+                  <CustomSelect<FrequencyType>
+                    label="How often do you want to do it?"
+                    value={frequencyType}
+                    options={[
+                      { value: 'EVERYDAY', label: 'Everyday' },
+                      { value: 'SPECIFIC_DAYS_OF_WEEK', label: 'Specific days of the week (Sun - Mon)' },
+                      { value: 'SPECIFIC_DAYS_OF_MONTH', label: 'Specific days of a month' },
+                      { value: 'SPECIFIC_DAYS_OF_YEAR', label: 'Specific days of the year' },
+                      { value: 'DAYS_PER_PERIOD', label: 'Some days per period' },
+                      { value: 'INTERVAL_REPEAT', label: 'Repeat every X days' },
+                    ]}
+                    onChange={(val) => {
+                      setFrequencyType(val);
+                      if (scheduleError) setScheduleError('');
+                    }}
+                  />
                 )}
 
                 {/* Sub-frequencies */}

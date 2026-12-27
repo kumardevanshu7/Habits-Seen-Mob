@@ -1,8 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "1.0.25",
+  "versionCode": 26,
+  "versionName": "1.0.26",
   "apkUrl": "https://github.com/kumardevanshu7/Habits-Seen-Mob/releases/latest/download/HabitSeen.apk",
-  "notes": "Removed Timer Habit Break section, Quit Breaks tab, sobriety templates/images, and related analytics & achievement items for a cleaner focused experience.",
+  "notes": "Removed duplicate inline Reels card, replaced tall hero card with a compact daily progress bar, strictly separated Just Tracking creation from regular Habits, moved Challenges tasks above KPI cards, and fixed Factory Reset timestamp sync and write-flush timeout.",
   "commitSha": "pending",
-  "updatedAt": "2026-12-23T02:45:00.000Z"
+  "updatedAt": "2026-12-27T08:25:00.000Z"
 }

@@ -372,46 +372,7 @@ export const ChallengesView: React.FC = () => {
         </div>
       )}
 
-      {/* 2. CHALLENGE ANALYTICS OVERVIEW BAR */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
-          <span className="text-xs text-charcoal flex items-center gap-1.5">
-            <Flame size={14} className="text-primary" /> Active Challenges
-          </span>
-          <p className="font-mono text-2xl sm:text-3xl font-black text-ink mt-1">
-            {activeChallenges.length}
-          </p>
-        </div>
-
-        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
-          <span className="text-xs text-charcoal flex items-center gap-1.5">
-            <Trophy size={14} className="text-amber-500" /> Conquered
-          </span>
-          <p className="font-mono text-2xl sm:text-3xl font-black text-badge-success mt-1">
-            {completedChallenges.length}
-          </p>
-        </div>
-
-        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
-          <span className="text-xs text-charcoal flex items-center gap-1.5">
-            <Zap size={14} className="text-amber-500" /> Challenge EXP
-          </span>
-          <p className="font-mono text-2xl sm:text-3xl font-black text-amber-600 mt-1">
-            +{totalChallengeXp}
-          </p>
-        </div>
-
-        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
-          <span className="text-xs text-charcoal flex items-center gap-1.5">
-            <Heart size={14} className="text-red-500" /> Survival Rate
-          </span>
-          <p className="font-mono text-2xl sm:text-3xl font-black text-primary mt-1">
-            {overallSurvivalRate}%
-          </p>
-        </div>
-      </div>
-
-      {/* 2.5 TAB SWITCHER: ACTIVE CHALLENGES vs ARCHIVED CHALLENGES */}
+      {/* 2. TAB SWITCHER: ACTIVE CHALLENGES vs ARCHIVED CHALLENGES */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-hairline pb-3">
         <div className="flex items-center gap-2">
           <button
@@ -980,6 +941,45 @@ export const ChallengesView: React.FC = () => {
         </div>
       );
     })()}
+
+      {/* 4. CHALLENGE ANALYTICS OVERVIEW BAR (Positioned below tasks so tasks stay immediately accessible) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
+          <span className="text-xs text-charcoal flex items-center gap-1.5">
+            <Flame size={14} className="text-primary" /> Active Challenges
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-black text-ink mt-1">
+            {activeChallenges.length}
+          </p>
+        </div>
+
+        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
+          <span className="text-xs text-charcoal flex items-center gap-1.5">
+            <Trophy size={14} className="text-amber-500" /> Conquered
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-black text-badge-success mt-1">
+            {completedChallenges.length}
+          </p>
+        </div>
+
+        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
+          <span className="text-xs text-charcoal flex items-center gap-1.5">
+            <Zap size={14} className="text-amber-500" /> Challenge EXP
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-black text-amber-600 mt-1">
+            +{totalChallengeXp}
+          </p>
+        </div>
+
+        <div className="p-4 bg-surface-card border border-hairline rounded-2xl shadow-2xs">
+          <span className="text-xs text-charcoal flex items-center gap-1.5">
+            <Heart size={14} className="text-red-500" /> Survival Rate
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-black text-primary mt-1">
+            {overallSurvivalRate}%
+          </p>
+        </div>
+      </div>
 
       {/* CREATE & EDIT CHALLENGE MODAL */}
       <CreateChallengeModal

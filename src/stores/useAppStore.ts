@@ -2509,7 +2509,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
   },
 
   resetEntireAccount: async () => {
-    if (isResettingAccount || isSuddenDeathRunning) return;
+    if (isResettingAccount || isSuddenDeathRunning) {
+      throw new Error('Another reset operation is already in progress. Please wait.');
+    }
     const { currentUser, user } = get();
     if (!currentUser) {
       throw new Error('No signed-in user account found.');
@@ -2517,7 +2519,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     isResettingAccount = true;
     try {
       const resetAt = new Date().toISOString();
-      await resetEntireUserDataInDb(currentUser.uid);
+      await resetEntireUserDataInDb(currentUser.uid, resetAt);
 
       set({
         habits: [],
@@ -2539,11 +2541,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
               suddenDeathHistory: [],
               gamification: {
                 level: 1,
-                levelTitle: 'Will Habit Initiate',
+                levelTitle: GAME_RULES.DEFAULT_LEVEL_TITLE,
                 totalXp: 0,
                 consistencyScore: 0,
-                hearts: 5,
-                maxHearts: 5,
+                hearts: GAME_RULES.STARTING_HEARTS,
+                maxHearts: GAME_RULES.STARTING_HEARTS,
                 xpLossTowardsHeart: 0,
                 perfectDaysCompleted: [],
               },

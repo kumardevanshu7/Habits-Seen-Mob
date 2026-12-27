@@ -972,7 +972,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </h4>
             </div>
             <p className="text-xs text-red-800 leading-relaxed">
-              Erases all habits and logs from cloud &amp; starts fresh.
+              Erases all habits, logs, categories, challenges &amp; XP from cloud and starts fresh.
             </p>
             <Button
               type="button"

@@ -711,6 +711,10 @@ export const App: React.FC = () => {
         onSelectTab={handleSelectTab}
         onOpenCreateHabit={() => {
           setEditingHabit(null);
+          const isJtContext =
+            activeTab === 'tracking' ||
+            (activeTab === 'habits' && selectedCategory === 'cat-just-tracking');
+          setCreateHabitInitialFrequency(isJtContext ? 'JUST_TRACKING' : undefined);
           setIsCreateHabitOpen(true);
         }}
         onOpenProfile={() => setIsProfileOpen(true)}
@@ -749,10 +753,11 @@ export const App: React.FC = () => {
                 handleSelectCategory(cat);
               }}
               onOpenChallengesTab={() => handleSelectTab('challenges')}
-              onOpenReels={() => setIsReelsOpen(true)}
               onOpenCreateHabit={() => {
                 setEditingHabit(null);
-                setCreateHabitInitialFrequency(activeTab === 'tracking' ? 'JUST_TRACKING' : undefined);
+                const isJtContext =
+                  activeTab === 'tracking' || selectedCategory === 'cat-just-tracking';
+                setCreateHabitInitialFrequency(isJtContext ? 'JUST_TRACKING' : undefined);
                 setIsCreateHabitOpen(true);
               }}
               onOpenCreateHabitWithFrequency={(freq) => {
@@ -763,6 +768,7 @@ export const App: React.FC = () => {
               onOpenHabitDetails={(habit) => setInspectedHabit(habit)}
               onEditHabit={(habit) => {
                 setEditingHabit(habit);
+                setCreateHabitInitialFrequency(undefined);
                 setIsCreateHabitOpen(true);
               }}
             />
@@ -800,8 +806,16 @@ export const App: React.FC = () => {
         <BottomNav
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
+          isJustTrackingMode={
+            activeTab === 'tracking' ||
+            (activeTab === 'habits' && selectedCategory === 'cat-just-tracking')
+          }
           onOpenCreateHabit={() => {
             setEditingHabit(null);
+            const isJtContext =
+              activeTab === 'tracking' ||
+              (activeTab === 'habits' && selectedCategory === 'cat-just-tracking');
+            setCreateHabitInitialFrequency(isJtContext ? 'JUST_TRACKING' : undefined);
             setIsCreateHabitOpen(true);
           }}
         />
@@ -880,6 +894,7 @@ export const App: React.FC = () => {
             onEdit={(habit) => {
               setInspectedHabit(null);
               setEditingHabit(habit);
+              setCreateHabitInitialFrequency(undefined);
               setIsCreateHabitOpen(true);
             }}
           />

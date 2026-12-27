@@ -8,6 +8,7 @@ import { Habit, Category, FrequencyType } from '../../types/habit';
 import { isHabitDueOnDate, getTodayKey } from '../../utils/dateMath';
 import { useTodayKey } from '../../hooks/useTodayKey';
 import { CATEGORY_ICONS } from '../../constants/iconsAndColors';
+import { GAME_RULES } from '../../constants/gamification';
 import { boostVibrancy, getContrastIconColor } from '../../utils/colorUtils';
 import { CreateCategoryModal } from '../categories/CreateCategoryModal';
 import { CreateChallengeModal } from '../challenges/CreateChallengeModal';
@@ -32,13 +33,8 @@ import {
   Edit2,
   Trash2,
   Calendar,
-  Film,
-  Play,
-  ArrowRight,
   CheckCircle2,
 } from 'lucide-react';
-import { MotivationalReelsModal } from '../reels/MotivationalReelsModal';
-import { MOTIVATIONAL_REELS } from '../../utils/motivationalReels';
 import clsx from 'clsx';
 
 interface HabitsViewProps {
@@ -49,7 +45,6 @@ interface HabitsViewProps {
   selectedCategory?: string;
   onSelectCategory?: (catId: string) => void;
   onOpenChallengesTab?: () => void;
-  onOpenReels?: () => void;
   isJustTrackingOnly?: boolean;
 }
 
@@ -61,7 +56,6 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
   selectedCategory,
   onSelectCategory,
   onOpenChallengesTab,
-  onOpenReels,
   isJustTrackingOnly = false,
 }) => {
   const {
@@ -101,7 +95,6 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
   };
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isChallengeModalOpen, setIsChallengeModalOpen] = useState(false);
-  const [isReelsOpen, setIsReelsOpen] = useState(false);
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [draggedCatId, setDraggedCatId] = useState<string | null>(null);
 
@@ -464,106 +457,80 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
               size="sm"
               onClick={() => onOpenCreateHabitWithFrequency?.('JUST_TRACKING')}
               className="gap-1.5 text-xs font-bold shrink-0 shadow-md"
+              aria-label="Add Just Tracking"
             >
-              <Plus size={15} /> Add Habit
+              <Plus size={15} /> Add Tracking
             </Button>
           </div>
         </div>
       ) : (
         <>
-          {/* 0. GROUND ZERO HERO CARD (REAL DAILY DISCIPLINE ANALYTICS) */}
-          <div className="relative overflow-hidden rounded-3xl bg-[#e0d7ff] p-5 sm:p-6 shadow-xs border border-[#cbbafd]/50">
-            <h2 className="font-display font-extrabold text-xl sm:text-2xl text-zinc-900 tracking-tight max-w-xs leading-snug mb-4">
-              Mastering habits with discipline
-            </h2>
-
-            {/* Live Daily Analytics Widget Card */}
-            <div className="bg-[#18181b] text-white rounded-2xl p-4 flex items-center justify-between shadow-lg">
-              <div className="space-y-1">
-                <div className="font-display font-extrabold text-2xl sm:text-3xl text-white tracking-tight flex items-center gap-2">
-                  {totalDueCount === 0 ? (
-                    <span>All Caught Up</span>
-                  ) : isAllCompletedToday ? (
-                    <span className="text-emerald-400">100% Done</span>
-                  ) : (
-                    <span>
-                      {Math.max(0, 23 - new Date().getHours())}h {Math.max(0, 59 - new Date().getMinutes())}m Left
+          {/* 0. COMPACT DAILY PROGRESS BAR */}
+          {(() => {
+            const progressPct = totalDueCount > 0 ? Math.round((completedDueCount / totalDueCount) * 100) : 0;
+            const now = new Date();
+            const hoursLeft = Math.max(0, 23 - now.getHours());
+            const minsLeft = Math.max(0, 59 - now.getMinutes());
+            return (
+              <div className="rounded-2xl bg-surface-card border border-hairline px-4 py-3 shadow-2xs space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={clsx(
+                        'w-6 h-6 rounded-lg flex items-center justify-center shrink-0',
+                        isAllCompletedToday
+                          ? 'bg-emerald-100 text-emerald-600'
+                          : 'bg-amber-100 text-amber-600'
+                      )}
+                    >
+                      {isAllCompletedToday ? (
+                        <CheckCircle2 size={14} />
+                      ) : (
+                        <Zap size={14} className="fill-current" />
+                      )}
                     </span>
-                  )}
-                </div>
-                <p className="text-xs text-zinc-400 font-medium">
-                  {totalDueCount === 0
-                    ? 'No pending tasks scheduled for today.'
-                    : isAllCompletedToday
-                    ? `All ${completedDueCount} tasks completed today! +100 bonus XP awarded.`
-                    : `${completedDueCount} of ${totalDueCount} tasks completed (${totalDueCount > 0 ? Math.round((completedDueCount / totalDueCount) * 100) : 0}%) · ${totalDueCount - completedDueCount} remaining.`}
-                </p>
-              </div>
-
-              {/* 3D Dynamic Badge */}
-              <div
-                className={clsx(
-                  'w-14 h-14 rounded-2xl flex items-center justify-center shadow-md rotate-6 shrink-0 transition-all',
-                  isAllCompletedToday
-                    ? 'bg-gradient-to-tr from-emerald-400 to-teal-300 text-zinc-900'
-                    : 'bg-gradient-to-tr from-amber-400 to-amber-300 text-zinc-900'
-                )}
-              >
-                {isAllCompletedToday ? (
-                  <CheckCircle2 size={30} className="text-zinc-900" />
-                ) : (
-                  <Zap size={28} className="fill-current text-zinc-900" />
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 0.5 MOTIVATIONAL REELS CARD (47 HIGH-ENERGY DISCIPLINE CLIPS) */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-stone-900 p-4 sm:p-5 text-white shadow-sm border border-zinc-800 flex items-center justify-between gap-3">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none" />
-
-            <div className="flex items-center gap-3.5 min-w-0 z-10">
-              <div className="relative shrink-0">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-500 via-primary to-amber-500 p-[2px] shadow-md">
-                  <div className="w-full h-full rounded-[14px] bg-zinc-950 flex items-center justify-center">
-                    <Play size={20} className="fill-primary text-primary ml-0.5" />
+                    <span className="font-display font-bold text-xs sm:text-sm text-ink truncate">
+                      {totalDueCount === 0
+                        ? 'All caught up today'
+                        : isAllCompletedToday
+                        ? `All tasks done · +${GAME_RULES.PERFECT_DAY_XP_BONUS} bonus XP`
+                        : `${hoursLeft}h ${minsLeft}m left today`}
+                    </span>
                   </div>
-                </div>
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono text-[9px] font-black shadow-xs animate-pulse">
-                  {MOTIVATIONAL_REELS.length}
-                </span>
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h4 className="font-display font-extrabold text-sm sm:text-base tracking-tight text-white">
-                    Discipline Fuel Reels
-                  </h4>
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300 bg-amber-950/70 border border-amber-800/80 px-2 py-0.5 rounded-full">
-                    Shorts
+                  <span
+                    className={clsx(
+                      'font-mono font-bold text-xs shrink-0',
+                      isAllCompletedToday ? 'text-emerald-600' : 'text-charcoal'
+                    )}
+                  >
+                    {totalDueCount === 0 ? '0/0' : `${completedDueCount}/${totalDueCount} · ${progressPct}%`}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 truncate mt-0.5">
-                  Swipe {MOTIVATIONAL_REELS.length} full-screen mindset &amp; discipline reels
-                </p>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenReels) {
-                  onOpenReels();
-                } else {
-                  setIsReelsOpen(true);
-                }
-              }}
-              className="z-10 px-4 py-2.5 rounded-2xl bg-primary hover:bg-primary-deep text-white font-display font-bold text-xs shadow-md hover:shadow-lg transition-all active:scale-95 shrink-0 flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Watch</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
+                {/* Daily Completion Loading Bar */}
+                <div
+                  className="h-2 w-full rounded-full bg-surface-bone overflow-hidden border border-hairline/60"
+                  role="progressbar"
+                  aria-valuenow={progressPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Daily habit completion progress"
+                >
+                  <div
+                    className={clsx(
+                      'h-full rounded-full transition-all duration-500 ease-out',
+                      totalDueCount === 0
+                        ? 'bg-zinc-300'
+                        : isAllCompletedToday
+                        ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                        : 'bg-gradient-to-r from-primary to-amber-500'
+                    )}
+                    style={{ width: `${totalDueCount === 0 ? 0 : progressPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 1. DATE PICKER STRIP */}
           <DayStrip />
@@ -1317,14 +1284,6 @@ export const HabitsView: React.FC<HabitsViewProps> = ({
           onOpenChallengesTab?.();
         }}
       />
-
-      {/* Fullscreen Motivational Reels Player Modal (Insta / Shorts format) */}
-      {!onOpenReels && (
-        <MotivationalReelsModal
-          isOpen={isReelsOpen}
-          onClose={() => setIsReelsOpen(false)}
-        />
-      )}
     </div>
   );
 };

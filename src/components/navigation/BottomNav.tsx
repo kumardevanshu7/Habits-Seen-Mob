@@ -6,12 +6,14 @@ interface BottomNavProps {
   activeTab: 'habits' | 'challenges' | 'tracking' | 'analytics';
   onSelectTab: (tab: 'habits' | 'challenges' | 'tracking' | 'analytics') => void;
   onOpenCreateHabit: () => void;
+  isJustTrackingMode?: boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
   onOpenCreateHabit,
+  isJustTrackingMode = false,
 }) => {
   return (
     <nav
@@ -90,13 +92,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         {/* DIVIDER */}
         <div className="w-px h-5 bg-white/20 mx-0.5" />
 
-        {/* 6. CENTER ADD ACTION BUTTON */}
+        {/* 6. CENTER ADD ACTION BUTTON (Context-aware: Just Tracking vs Habit) */}
         <button
           type="button"
-          aria-label="Add Habit"
+          aria-label={isJustTrackingMode ? 'Add Just Tracking' : 'Add Habit'}
           onClick={onOpenCreateHabit}
-          className="p-2 rounded-xl border border-white/20 bg-white/10 hover:bg-white hover:text-black transition-all duration-200 flex items-center justify-center cursor-pointer active:scale-95"
-          title="Add Habit"
+          className={clsx(
+            'p-2 rounded-xl border transition-all duration-200 flex items-center justify-center cursor-pointer active:scale-95',
+            isJustTrackingMode
+              ? 'border-purple-400/70 bg-purple-600/40 text-purple-100 hover:bg-purple-500 hover:text-white'
+              : 'border-white/20 bg-white/10 hover:bg-white hover:text-black'
+          )}
+          title={isJustTrackingMode ? 'Add Just Tracking' : 'Add Habit'}
         >
           <Plus size={20} strokeWidth={2.5} />
         </button>

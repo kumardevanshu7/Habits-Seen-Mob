@@ -450,7 +450,10 @@ export const deleteCollectionInChunks = async (
 };
 
 // 6. Complete User Data Reset (Fresh Start — Server-Authoritative)
-export const resetEntireUserDataInDb = async (userId: string) => {
+export const resetEntireUserDataInDb = async (
+  userId: string,
+  providedResetAt?: string
+) => {
   // Require server reachability first so Factory Reset never claims success while offline
   const collectionsToWipe = ['habits', 'logs', 'categories', 'habitBreaks', 'challenges'] as const;
   try {
@@ -475,7 +478,7 @@ export const resetEntireUserDataInDb = async (userId: string) => {
 
   // Replace user profile document completely (no merge!) so stale Sudden Death logs & security can never linger
   const userRef = doc(db, 'users', userId);
-  const resetAt = new Date().toISOString();
+  const resetAt = providedResetAt || new Date().toISOString();
   await setDoc(userRef, {
     isOnboarded: false,
     lastFactoryResetAt: resetAt,
@@ -493,8 +496,18 @@ export const resetEntireUserDataInDb = async (userId: string) => {
     updatedAt: resetAt,
   });
 
-  // Ensure all deletes + reset profile doc have reached Firebase server before wiping local IndexedDB
-  await waitForPendingWrites(db);
+  // Flush pending writes with a bounded timeout so flaky WebView queues can never hang forever
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      waitForPendingWrites(db),
+      new Promise<void>((resolve) => {
+        flushTimer = setTimeout(resolve, 4000);
+      }),
+    ]);
+  } finally {
+    if (flushTimer) clearTimeout(flushTimer);
+  }
 };
 
 // 7. Sudden Death Purge: wipes active habits, logs, breaks, challenges & custom categories while saving Sudden Death History on UserProfile
